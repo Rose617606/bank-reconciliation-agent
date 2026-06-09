@@ -52,3 +52,7 @@
 | 2026-06-09 14:58:51 | 📝 编辑 | `main.py` | 修改<br>替换: `from api.v1.bank_routes import router as bank_router...` |
 | 2026-06-09 14:58:55 | 📝 编辑 | `main.py` | 修改<br>替换: `app.include_router(bank_router)...` |
 | 2026-06-09 14:59:27 | 🧪 测试 | — | 运行测试 |
+| 2026-06-09 14:59:38 | 📁 目录 | — | mkdir -p E:/bank-reconciliation-agent/llm |
+| 2026-06-09 14:59:42 | ✏️ 写入 | `llm\__init__.py` | 创建/覆写 |
+| 2026-06-09 15:00:18 | ✏️ 写入 | `tests\test_llm_mapper.py` | 创建/覆写 |
+| 2026-06-09 15:00:26 | 🧪 测试 | — | 运行测试 |
