@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class ImportUploadResponse(BaseModel):
@@ -16,6 +16,8 @@ class ImportUploadResponse(BaseModel):
 
 
 class ImportBatchResponse(BaseModel):
+    model_config = {"from_attributes": True}
+
     id: UUID
     account_id: UUID
     bank_config_id: UUID
@@ -46,6 +48,8 @@ class TransactionPreview(BaseModel):
 
 
 class ImportErrorResponse(BaseModel):
+    model_config = {"from_attributes": True}
+
     id: UUID
     row_number: int
     column_name: str | None = None

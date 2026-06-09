@@ -12,14 +12,12 @@ State machine:
 
 import logging
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Literal
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from config import settings
-from services.bank_config_service import get_bank_by_id
 from services.csv_parser_service import CSVParser, detect_encoding, map_columns
 from services.import_service import _validate_transaction
 
@@ -80,18 +78,18 @@ async def node_map_columns(state: ImportState) -> dict:
 
     col_map = map_columns(headers, state.column_mapping_config)
 
-    # Check if required fields are mapped
-    required = {"transaction_date"}
+    # Check if required fields are mapped (transaction_date + amount)
     has_amount = bool(
         {"amount", "debit_amount", "credit_amount"} & set(col_map.keys())
     )
 
     if "transaction_date" not in col_map or not has_amount:
         logger.warning(f"Column mapping incomplete: {col_map}")
-        state.column_mapping = col_map
-        state.needs_review = True
-        state.review_type = "column_mapping"
-        return {"column_mapping": col_map, "needs_review": True}
+        return {
+            "column_mapping": col_map,
+            "needs_review": True,
+            "review_type": "column_mapping",
+        }
 
     state.column_mapping = col_map
     return {"column_mapping": col_map}
@@ -131,9 +129,12 @@ async def node_llm_map_columns(state: ImportState) -> dict:
         state.column_mapping = index_mapping
 
         if needs_human_review(result.get("confidence", {})):
-            state.needs_review = True
-            state.review_type = "column_mapping"
-            return {"column_mapping": index_mapping, "llm_column_suggestion": result, "needs_review": True}
+            return {
+                "column_mapping": index_mapping,
+                "llm_column_suggestion": result,
+                "needs_review": True,
+                "review_type": "column_mapping",
+            }
 
         return {"column_mapping": index_mapping, "llm_column_suggestion": result}
 
@@ -177,11 +178,13 @@ async def node_validate_rows(state: ImportState) -> dict:
 
     state.import_errors = errors
 
-    if errors:
-        state.needs_review = True
-        state.review_type = "validation_errors"
+    review_type = "validation_errors" if errors else ""
 
-    return {"import_errors": errors, "needs_review": bool(errors)}
+    return {
+        "import_errors": errors,
+        "needs_review": bool(errors),
+        "review_type": review_type,
+    }
 
 
 async def node_human_review(state: ImportState) -> dict:

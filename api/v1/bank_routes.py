@@ -36,7 +36,7 @@ async def list_banks_options(db: AsyncSession = Depends(get_db)):
 @router.get("/sync", response_model=BankConfigListResponse)
 async def sync_banks_from_yaml(db: AsyncSession = Depends(get_db)):
     """Reload bank configs from config/banks/*.yaml into database."""
-    count = await service.sync_yaml_to_db(db)
+    _ = await service.sync_yaml_to_db(db)
     banks = await service.get_all_banks(db)
     return BankConfigListResponse(
         banks=[BankConfigResponse.model_validate(b) for b in banks],

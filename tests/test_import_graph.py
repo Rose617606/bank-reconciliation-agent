@@ -14,7 +14,6 @@ from graphs.import_graph import (
     route_after_validate,
     node_validate_rows,
 )
-from services.csv_parser_service import CSVParser
 
 
 class TestImportState:
@@ -146,8 +145,8 @@ class TestNodeFunctions:
                 },
             )
             result = await node_map_columns(state)
-            assert state.needs_review is True
-            assert state.review_type == "column_mapping"
+            assert result["needs_review"] is True
+            assert result["review_type"] == "column_mapping"
         finally:
             Path(tmp).unlink()
 
