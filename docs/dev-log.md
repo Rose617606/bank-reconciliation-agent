@@ -47,3 +47,8 @@
 | 2026-06-09 14:54:41 | 📝 编辑 | `main.py` | 修改<br>替换: `from config import settings...` |
 | 2026-06-09 14:54:46 | 🧪 测试 | — | 运行测试 |
 | 2026-06-09 14:57:47 | 🧪 测试 | — | 运行测试 |
+| 2026-06-09 14:58:04 | ✏️ 写入 | `schemas\import_schemas.py` | 创建/覆写 |
+| 2026-06-09 14:58:46 | ✏️ 写入 | `api\v1\import_routes.py` | 创建/覆写 |
+| 2026-06-09 14:58:51 | 📝 编辑 | `main.py` | 修改<br>替换: `from api.v1.bank_routes import router as bank_router...` |
+| 2026-06-09 14:58:55 | 📝 编辑 | `main.py` | 修改<br>替换: `app.include_router(bank_router)...` |
+| 2026-06-09 14:59:27 | 🧪 测试 | — | 运行测试 |

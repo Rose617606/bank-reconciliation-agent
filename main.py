@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
 from api.v1.bank_routes import router as bank_router
+from api.v1.import_routes import router as import_router
 
 
 @asynccontextmanager
@@ -24,6 +25,7 @@ app.add_middleware(
 )
 
 app.include_router(bank_router)
+app.include_router(import_router)
 
 
 @app.get("/health")
