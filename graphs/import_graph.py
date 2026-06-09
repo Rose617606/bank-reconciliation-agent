@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import Command, interrupt
+from langgraph.types import interrupt
 
 from config import settings
 from services.bank_config_service import get_bank_by_id
@@ -69,11 +69,14 @@ async def node_load_config(state: ImportState) -> dict:
 
 async def node_map_columns(state: ImportState) -> dict:
     """Map CSV headers to standard fields using bank config."""
+    import asyncio
     import csv
 
-    with open(state.file_path, encoding=state.encoding, newline="") as f:
-        reader = csv.reader(f)
-        headers = next(reader)
+    def _sync_read():
+        with open(state.file_path, encoding=state.encoding, newline="") as f:
+            return next(csv.reader(f))
+
+    headers = await asyncio.to_thread(_sync_read)
 
     col_map = map_columns(headers, state.column_mapping_config)
 
@@ -107,10 +110,14 @@ async def node_llm_map_columns(state: ImportState) -> dict:
 
     # Convert LLM mapping (name → name) to index mapping
     if result.get("mapping"):
+        import asyncio
         import csv
-        with open(state.file_path, encoding=state.encoding, newline="") as f:
-            reader = csv.reader(f)
-            headers = next(reader)
+
+        def _sync_read_headers():
+            with open(state.file_path, encoding=state.encoding, newline="") as f:
+                return next(csv.reader(f))
+
+        headers = await asyncio.to_thread(_sync_read_headers)
         cleaned_headers = [h.strip().lower() for h in headers]
 
         index_mapping: dict[str, int] = {}
@@ -273,7 +280,7 @@ def build_import_graph() -> StateGraph:
     return graph
 
 
-def get_checkpointer():
+def get_checkpointer() -> Any | None:
     """Create a PostgreSQL checkpointer if DATABASE_URL is configured.
 
     Import is lazy to avoid requiring psycopg/libpq when PostgreSQL is not used.

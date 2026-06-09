@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, Numeric, String
+from sqlalchemy import Date, DateTime, Numeric, String, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -32,4 +32,4 @@ class GeneralLedgerEntry(Base):
     )
     counterparty: Mapped[str | None] = mapped_column(String(256), nullable=True, comment="对方单位")
     raw_row: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, comment="原始导入行数据")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -72,7 +72,11 @@ def _build_sample_csv(file_path: str, encoding: str, num_rows: int = 5) -> tuple
     with open(file_path, encoding=encoding, newline="") as f:
         reader = csv.reader(f)
         headers = next(reader)
-        rows = [next(reader) for _ in range(min(num_rows, sum(1 for _ in reader) + 1))]
+        rows = []
+        for i, row in enumerate(reader):
+            if i >= num_rows:
+                break
+            rows.append(row)
     return headers, rows
 
 

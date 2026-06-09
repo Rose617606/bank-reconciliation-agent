@@ -17,6 +17,7 @@ from schemas.import_schemas import (
     TransactionPreview,
 )
 from services import import_service as service
+from services.import_service import BankConfigNotFoundError
 
 router = APIRouter(prefix="/api/v1/import", tags=["import"])
 
@@ -42,6 +43,10 @@ async def upload_statement(
             detail=f"文件大小 {size_mb:.1f}MB 超过限制 {settings.upload_max_size_mb}MB",
         )
 
+    # Validate content — check for binary / non-text
+    if b"\x00" in content[:100]:
+        raise HTTPException(status_code=400, detail="文件不是有效的文本格式")
+
     try:
         result = await service.import_bank_statement(
             db=db,
@@ -51,7 +56,7 @@ async def upload_statement(
             bank_config_id=bank_config_id,
         )
         return result
-    except ValueError as e:
+    except BankConfigNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
 
@@ -92,7 +97,7 @@ async def list_batches_html(db: AsyncSession = Depends(get_db)):
 
     rows = []
     for b in batches:
-        status_class = f"badge-{b.status.value}" if hasattr(b.status, "value") else "badge-pending"
+        status_class = f"badge-{b.status.value}"
         rows.append(
             f"<tr>"
             f"<td>{b.created_at.strftime('%m-%d %H:%M') if b.created_at else '-'}</td>"

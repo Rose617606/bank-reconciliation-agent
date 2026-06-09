@@ -72,12 +72,14 @@ class MatchingEngine:
         fuzzy_date_days: int = 7,
         fuzzy_score_threshold: int = 80,
         min_confidence: float = 0.5,
+        aggregate_amount_tolerance: Decimal = Decimal("0.20"),
     ):
         self.amount_tolerance = amount_tolerance
         self.date_tolerance_days = date_tolerance_days
         self.fuzzy_date_days = fuzzy_date_days
         self.fuzzy_score_threshold = fuzzy_score_threshold
         self.min_confidence = min_confidence
+        self.aggregate_amount_tolerance = aggregate_amount_tolerance
 
     def reconcile(
         self,
@@ -195,7 +197,8 @@ class MatchingEngine:
                     continue  # Single match, not aggregate
                 for j in range(i + 1, len(window_txs)):
                     total = abs(window_txs[i].amount) + abs(window_txs[j].amount)
-                    if abs(total - abs(ltx.amount)) <= self.amount_tolerance * Decimal("10"):
+                    # 聚合匹配使用独立容差 — 多笔舍入误差叠加需要更宽松的阈值
+                    if abs(total - abs(ltx.amount)) <= self.aggregate_amount_tolerance:
                         confidence = 0.65 - (abs(total - abs(ltx.amount)) / max(abs(ltx.amount), Decimal("0.01"))) * Decimal("0.2")
                         if float(confidence) >= self.min_confidence:
                             # Create a "virtual" bank transaction

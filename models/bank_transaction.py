@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, Enum, Numeric, String, UniqueConstraint
+from sqlalchemy import Date, DateTime, Enum, Numeric, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -52,7 +52,7 @@ class BankTransaction(Base):
         Enum(MatchStatus), default=MatchStatus.pending, nullable=False
     )
     raw_row: Mapped[dict] = mapped_column(JSONB, nullable=False, comment="原始CSV行数据，审计用")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
         UniqueConstraint("account_id", "serial_no", name="uq_account_serial"),
