@@ -3,13 +3,10 @@
 from datetime import date
 from decimal import Decimal
 
-import pytest
 
 from services.matching_service import (
     MatchingEngine,
-    MatchResult,
     ReconTransaction,
-    ReconciliationReport,
 )
 
 

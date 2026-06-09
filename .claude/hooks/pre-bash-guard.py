@@ -1,7 +1,6 @@
 """PreToolUse Hook — 拦截危险的 Bash 命令"""
 import sys
 import json
-import os
 
 DANGEROUS_PATTERNS = [
     "rm -rf /",

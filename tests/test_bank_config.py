@@ -1,6 +1,5 @@
 """Tests for bank configuration service — YAML loading and validation."""
 
-import pytest
 
 from services.bank_config_service import _validate_columns, load_yaml_configs
 

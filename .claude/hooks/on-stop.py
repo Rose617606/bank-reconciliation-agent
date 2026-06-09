@@ -1,7 +1,5 @@
 """Stop Hook — 会话结束时的清理和提醒"""
-import sys
 import json
-import os
 from pathlib import Path
 from datetime import datetime
 

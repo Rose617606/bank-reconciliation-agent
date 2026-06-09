@@ -1,6 +1,5 @@
 """Tests for LLM column mapper — JSON parsing and review threshold."""
 
-import pytest
 from llm.column_mapper import _parse_llm_response, needs_human_review
 
 

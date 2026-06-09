@@ -4,7 +4,6 @@ import tempfile
 from decimal import Decimal
 from pathlib import Path
 
-import pytest
 import yaml
 
 from services.import_service import _compute_hash, _validate_transaction

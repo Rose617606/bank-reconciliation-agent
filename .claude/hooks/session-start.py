@@ -1,7 +1,5 @@
 """SessionStart Hook — 会话启动时注入项目上下文"""
-import sys
 import json
-import os
 from pathlib import Path
 
 def main():
@@ -14,7 +12,7 @@ def main():
             ["git", "status", "--short"],
             capture_output=True, text=True, cwd=str(project_root), timeout=10
         )
-        dirty_files = [l.strip() for l in git_status.stdout.splitlines() if l.strip()]
+        dirty_files = [line.strip() for line in git_status.stdout.splitlines() if line.strip()]
     except Exception:
         dirty_files = []
 
@@ -24,7 +22,7 @@ def main():
             ["git", "log", "--oneline", "-5"],
             capture_output=True, text=True, cwd=str(project_root), timeout=10
         )
-        recent_commits = [l.strip() for l in git_log.stdout.splitlines() if l.strip()]
+        recent_commits = [line.strip() for line in git_log.stdout.splitlines() if line.strip()]
     except Exception:
         recent_commits = []
 

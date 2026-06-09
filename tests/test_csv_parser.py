@@ -4,7 +4,6 @@ import tempfile
 from decimal import Decimal
 from pathlib import Path
 
-import pytest
 import yaml
 
 from services.csv_parser_service import (
