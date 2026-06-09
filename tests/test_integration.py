@@ -15,7 +15,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -662,8 +662,6 @@ class TestTransactionRollback:
         )
         db_session.add(tx_good)
         await db_session.flush()
-
-        good_id = tx_good.id
 
         # Now force a failure — insert NULL into a NOT NULL column
         tx_bad = BankTransaction(

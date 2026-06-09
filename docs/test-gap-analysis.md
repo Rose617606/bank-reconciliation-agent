@@ -77,21 +77,22 @@
 
 ---
 
-## 4. 匹配引擎 API 端点 🟡
+## 4. 匹配引擎 API 端点 ✅ 已完成
 
-**现状**：匹配引擎核心逻辑测试覆盖充分（12 个测试），但匹配 API 端点没写。
+**新增文件**：
+- `schemas/reconcile_schemas.py` — 对账相关 Pydantic schemas
+- `services/reconcile_service.py` — DB → MatchingEngine 桥接层
+- `api/v1/reconcile_routes.py` — 对账 API 路由
+- `tests/test_reconcile_api.py` — 7 个 E2E 测试，1.82s
 
-**缺失的 API 端点测试**：
+**覆盖情况**：
 
-- [ ] `POST /api/v1/reconcile/run` — 提交对账任务，返回结果
-- [ ] `GET /api/v1/reconcile/batches/{id}/report` — 查询对账报告（matched/unmatched/bank-only/ledger-only）
-- [ ] `GET /api/v1/reconcile/batches/{id}/matches` — 查询匹配明细（含置信度、匹配类型）
-- [ ] `PUT /api/v1/reconcile/matches/{id}` — 人工修正匹配（改置信度/备注）
-- [ ] 对账报告导出（JSON/CSV）
-
-**解除条件**：缺口 1 解除后
-
-**预估工时**：1-2h
+- [x] `POST /api/v1/reconcile/run` — 提交对账任务，返回报告
+- [x] `GET /api/v1/reconcile/batches/{id}/report` — 查询对账报告
+- [x] 匹配明细含置信度、匹配类型、金额差、日期差
+- [x] `PUT /api/v1/reconcile/matches/{id}/correct` — 人工修正（confirm/reject/modify）
+- [x] 空批次返回空报告（不崩溃）
+- [x] 不存在的批次返回 total_bank=0
 
 ---
 

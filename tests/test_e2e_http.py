@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from config import settings
 from database import get_db
 from main import app
 from models import BankConfig

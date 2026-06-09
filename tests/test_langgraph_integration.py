@@ -12,7 +12,6 @@ import os
 import tempfile
 from pathlib import Path
 
-import pytest
 import yaml
 
 from graphs.import_graph import ImportState, build_import_graph
@@ -354,7 +353,7 @@ class TestGraphWithRealFixtures:
             column_mapping_config=cfg["columns"],
         )
 
-        result = await _run_graph(state)
+        await _run_graph(state)
 
         # CMB uses YYYY-MM-DD but node_parse_rows hardcodes YYYYMMDD.
         # Dates will fail to parse -> rows end up with missing dates.
