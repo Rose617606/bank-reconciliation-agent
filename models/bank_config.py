@@ -29,3 +29,13 @@ class BankConfig(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
     )
+
+    @property
+    def columns(self) -> dict:
+        """Schema 兼容 — BankConfigResponse 使用的字段名，映射到 column_mapping。"""
+        return self.column_mapping
+
+    @property
+    def delimiter(self) -> str:
+        """Schema 兼容 — 从 column_mapping JSONB 中提取分隔符。"""
+        return self.column_mapping.get("_delimiter", ",")
