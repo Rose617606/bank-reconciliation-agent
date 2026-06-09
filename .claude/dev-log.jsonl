@@ -74,3 +74,8 @@
 {"timestamp": "2026-06-09 15:08:24", "tool": "Edit", "file": "services\\matching_service.py", "action": "编辑文件", "summary": "替换: `def _exact_match(self, btx: ReconTransaction, ltx: ReconTran...`"}
 {"timestamp": "2026-06-09 15:08:35", "tool": "Bash", "action": "run tests", "command": "cd E:/bank-reconciliation-agent && pytest tests/ -q 2>&1"}
 {"timestamp": "2026-06-09 15:08:50", "tool": "Write", "file": "README.md", "action": "创建/覆写文件"}
+{"timestamp": "2026-06-09 15:09:11", "action": "session_stop"}
+{"timestamp": "2026-06-09 15:10:32", "tool": "Write", "file": "tests\\test_api.py", "action": "创建/覆写文件"}
+{"timestamp": "2026-06-09 15:11:30", "tool": "Write", "file": "tests\\test_api.py", "action": "创建/覆写文件"}
+{"timestamp": "2026-06-09 15:11:39", "tool": "Bash", "action": "run tests", "command": "cd E:/bank-reconciliation-agent && pytest tests/test_api.py -v 2>&1"}
+{"timestamp": "2026-06-09 15:11:48", "tool": "Bash", "action": "run tests", "command": "cd E:/bank-reconciliation-agent && pytest tests/ -q 2>&1"}
