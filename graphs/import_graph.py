@@ -15,7 +15,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
@@ -274,9 +273,14 @@ def build_import_graph() -> StateGraph:
     return graph
 
 
-def get_checkpointer() -> PostgresSaver | None:
-    """Create a PostgreSQL checkpointer if DATABASE_URL is configured."""
+def get_checkpointer():
+    """Create a PostgreSQL checkpointer if DATABASE_URL is configured.
+
+    Import is lazy to avoid requiring psycopg/libpq when PostgreSQL is not used.
+    """
     try:
+        from langgraph.checkpoint.postgres import PostgresSaver
+
         return PostgresSaver.from_conn_string(settings.database_url)
     except Exception as e:
         logger.warning(f"Cannot create PostgresSaver: {e}")
