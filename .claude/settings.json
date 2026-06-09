@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "^(startup|resume)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".venv/Scripts/python .claude/hooks/session-start.py"
+          },
+          {
+            "type": "command",
+            "command": ".venv/Scripts/python .claude/hooks/dev-log.py"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".venv/Scripts/python .claude/hooks/pre-bash-guard.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Write|Edit|Bash)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".venv/Scripts/python .claude/hooks/dev-log.py"
+          }
+        ]
+      },
+      {
+        "matcher": "^(Write|Edit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".venv/Scripts/python .claude/hooks/post-write-lint.py"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".venv/Scripts/python .claude/hooks/dev-log.py"
+          },
+          {
+            "type": "command",
+            "command": ".venv/Scripts/python .claude/hooks/on-stop.py"
+          }
+        ]
+      }
+    ]
+  }
+}

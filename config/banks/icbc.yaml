@@ -1,0 +1,23 @@
+bank_name: icbc
+display_name: 中国工商银行
+encoding: GBK
+skip_rows: 0
+header_row: 0
+delimiter: ","
+columns:
+  transaction_date: ["交易日期"]
+  serial_no: ["凭证号"]
+  summary: ["摘要"]
+  debit_amount: ["借方金额"]
+  credit_amount: ["贷方金额"]
+  balance: ["余额"]
+  counterparty_account: ["对方账号"]
+  counterparty: ["对方户名"]
+  bank_name: ["对方行名"]
+  currency: ["币种"]
+date_format: "%Y%m%d"
+amount:
+  remove_chars: [",", " ", "¥", "￥"]
+  mode: separate_columns  # 借/贷分列 → 合并为带符号的统一金额
+  debit_column: debit_amount
+  credit_column: credit_amount

@@ -1,0 +1,20 @@
+%% 图2: 字段对齐 + 用什么规则比
+%% 配套: vendor-data-reconciliation-flow.mmd
+
+flowchart LR
+    subgraph FIELDS["两侧字段一一对应"]
+        direction TB
+        F1["日期 ↔ 凭证日期"]
+        F2["金额± ↔ 借方/贷方"]
+        F3["对方户名 ↔ 对方单位"]
+        F4["摘要 ↔ 摘要"]
+        F5["流水号 ↔ 凭证号"]
+    end
+
+    subgraph RULES["匹配时看什么"]
+        direction TB
+        R1["reconPy: 金额+日期 精确连<br/>对方+摘要 模糊比"]
+        R2["TRE: 金额·日期·对方 逐级放宽<br/>流水号/描述 交叉引用"]
+    end
+
+    FIELDS --> RULES

@@ -1,0 +1,24 @@
+%% vendor 对账关键逻辑（bank2ynab + reconPy + TRE）
+%% 图1: 端到端流程
+
+flowchart TB
+    subgraph PARSE["1. 解析 → 结构化"]
+        B["银行 CSV"]
+        L["总账 CSV / API"]
+        B --> B2Y["bank2ynab<br/>编码 · 列映射 · 金额/日期清洗"]
+        L --> GL["⚠ 自研<br/>借贷→正负 · 字段映射"]
+        B2Y --> BD["银行 DataFrame<br/>date · amount · counterparty · summary · serial_no"]
+        GL --> LD["总账 DataFrame<br/>date · amount · counterparty · summary · voucher_no"]
+    end
+
+    subgraph MATCH["2. 两侧对齐后匹配"]
+        BD --> ALIGN["统一比对键<br/>amount + date + counterparty + summary/ref"]
+        LD --> ALIGN
+        ALIGN --> RP["reconPy<br/>精确键 merge → 模糊打分 → 贪心 1:1"]
+        ALIGN --> TRE["TRE<br/>4-Pass 规则 → 取最高 confidence"]
+    end
+
+    subgraph OUT["3. 结果"]
+        RP --> R1["Matched / Unmatched DataFrame"]
+        TRE --> R2["Match 记录 + Discrepancy 差异项"]
+    end

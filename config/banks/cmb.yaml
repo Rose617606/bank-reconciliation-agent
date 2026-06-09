@@ -1,0 +1,27 @@
+bank_name: cmb
+display_name: 招商银行
+encoding: UTF-8
+skip_rows: 0
+header_row: 0
+delimiter: ","
+columns:
+  transaction_date: ["交易日期"]
+  posting_date: ["起息日"]
+  serial_no: ["流水号"]
+  summary: ["摘要"]
+  direction: ["借贷标志"]
+  amount: ["发生额"]
+  balance: ["余额"]
+  counterparty: ["对方名称"]
+  counterparty_account: ["对方账号"]
+  bank_name: ["对方开户行"]
+  purpose: ["用途"]
+date_format: "%Y-%m-%d"
+amount:
+  remove_chars: [",", " ", "¥", "￥"]
+  mode: single_column_with_direction  # 单一金额 + 借贷标志
+  amount_column: amount
+  direction_column: direction
+  direction_values:
+    debit: ["借", "支出", "debit"]
+    credit: ["贷", "收入", "credit"]
