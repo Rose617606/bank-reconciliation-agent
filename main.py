@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from config import settings
 from api.v1.bank_routes import router as bank_router
@@ -26,6 +27,7 @@ app.add_middleware(
 
 app.include_router(bank_router)
 app.include_router(import_router)
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
 @app.get("/health")

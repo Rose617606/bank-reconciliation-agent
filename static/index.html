@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>银行对账 Agent — 导入</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://unpkg.com/htmx.org@2.0.4"></script>
+</head>
+<body>
+<header>
+  <h1>银行对账 Agent</h1>
+  <nav>
+    <a href="/static/index.html">导入</a>
+    <a href="/static/batches.html">批次</a>
+  </nav>
+</header>
+
+<main class="container">
+  <div class="card">
+    <h2>上传银行流水</h2>
+    <form hx-post="/api/v1/import/upload"
+          hx-target="#result"
+          hx-encoding="multipart/form-data">
+      <div class="form-group">
+        <label>银行</label>
+        <select name="bank_config_id" hx-get="/api/v1/banks"
+                hx-target="this" hx-trigger="load">
+          <option value="">加载中...</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>CSV 文件</label>
+        <input type="file" name="file" accept=".csv" required>
+      </div>
+      <!-- Hidden account_id — select dynamically or hardcode for demo -->
+      <input type="hidden" name="account_id" value="demo-account-id">
+      <button type="submit" class="btn btn-primary">开始导入</button>
+    </form>
+    <div id="result"></div>
+  </div>
+
+  <div class="card">
+    <h2>快速操作</h2>
+    <p style="color: var(--gray-600); font-size: 0.875rem;">
+      支持格式：CSV (UTF-8 / GBK / GB2312)<br>
+      已配置银行：工商银行、招商银行、中国银行<br>
+      最大文件：10MB
+    </p>
+  </div>
+</main>
+</body>
+</html>

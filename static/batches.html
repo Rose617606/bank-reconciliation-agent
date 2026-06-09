@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>银行对账 Agent — 批次列表</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://unpkg.com/htmx.org@2.0.4"></script>
+</head>
+<body>
+<header>
+  <h1>银行对账 Agent</h1>
+  <nav>
+    <a href="/static/index.html">导入</a>
+    <a href="/static/batches.html">批次</a>
+  </nav>
+</header>
+
+<main class="container">
+  <div class="card">
+    <h2>导入批次</h2>
+    <div hx-get="/api/v1/import/batches" hx-trigger="load, every 10s"
+         hx-target="#batch-table">
+      <p>加载中...</p>
+    </div>
+    <div id="batch-table"></div>
+  </div>
+</main>
+</body>
+</html>

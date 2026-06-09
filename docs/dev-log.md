@@ -66,3 +66,13 @@
 | 2026-06-09 15:05:10 | 📝 编辑 | `services\matching_service.py` | 修改<br>替换: `# Fuzzy score on counterparty or summary...` |
 | 2026-06-09 15:05:26 | 🧪 测试 | — | 运行测试 |
 | 2026-06-09 15:05:34 | 🧪 测试 | — | 运行测试 |
+| 2026-06-09 15:05:48 | 📁 目录 | — | mkdir -p E:/bank-reconciliation-agent/static |
+| 2026-06-09 15:06:06 | ✏️ 写入 | `static\style.css` | 创建/覆写 |
+| 2026-06-09 15:06:16 | ✏️ 写入 | `static\index.html` | 创建/覆写 |
+| 2026-06-09 15:06:23 | ✏️ 写入 | `static\batches.html` | 创建/覆写 |
+| 2026-06-09 15:06:46 | 📝 编辑 | `api\v1\import_routes.py` | 修改<br>替换: `@router.get("/batches/{batch_id}/errors", response_model=Err...` |
+| 2026-06-09 15:06:52 | 📝 编辑 | `api\v1\bank_routes.py` | 修改<br>替换: `"""Bank configuration API routes."""...` |
+| 2026-06-09 15:07:03 | 📝 编辑 | `api\v1\bank_routes.py` | 修改<br>替换: `@router.get("", response_model=BankConfigListResponse)...` |
+| 2026-06-09 15:07:10 | 📝 编辑 | `main.py` | 修改<br>替换: `from fastapi import FastAPI...` |
+| 2026-06-09 15:07:14 | 📝 编辑 | `main.py` | 修改<br>替换: `app.include_router(import_router)...` |
+| 2026-06-09 15:07:22 | 🧪 测试 | — | 运行测试 |

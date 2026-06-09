@@ -1,6 +1,7 @@
 """Bank configuration API routes."""
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
@@ -22,6 +23,14 @@ async def list_banks(active_only: bool = False, db: AsyncSession = Depends(get_d
         banks=[BankConfigResponse.model_validate(b) for b in banks],
         total=len(banks),
     )
+
+
+@router.get("/options", response_class=HTMLResponse)
+async def list_banks_options(db: AsyncSession = Depends(get_db)):
+    """Return bank options as HTML <option> elements for select dropdown."""
+    banks = await service.get_all_banks(db, active_only=True)
+    options = [f'<option value="{b.id}">{b.display_name}</option>' for b in banks]
+    return "\n".join(options)
 
 
 @router.get("/sync", response_model=BankConfigListResponse)

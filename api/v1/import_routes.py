@@ -2,7 +2,8 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
@@ -80,6 +81,32 @@ async def get_batch_transactions(
         raise HTTPException(status_code=404, detail="批次不存在")
     transactions = await service.get_batch_transactions(db, batch_id)
     return [TransactionPreview.model_validate(t) for t in transactions]
+
+
+@router.get("/batches-table", response_class=HTMLResponse)
+async def list_batches_html(db: AsyncSession = Depends(get_db)):
+    """Return batches as an HTML table fragment for htmx."""
+    batches = await service.get_batches(db)
+    if not batches:
+        return "<p style='color:var(--gray-600);padding:1rem'>暂无导入批次</p>"
+
+    rows = []
+    for b in batches:
+        status_class = f"badge-{b.status.value}" if hasattr(b.status, "value") else "badge-pending"
+        rows.append(
+            f"<tr>"
+            f"<td>{b.created_at.strftime('%m-%d %H:%M') if b.created_at else '-'}</td>"
+            f"<td>{b.original_filename}</td>"
+            f"<td><span class='badge {status_class}'>{b.status.value}</span></td>"
+            f"<td>{b.total_rows}</td>"
+            f"<td style='color:var(--success)'>{b.matched_rows}</td>"
+            f"<td style='color:var(--danger)'>{b.error_rows}</td>"
+            f"</tr>"
+        )
+
+    return f"""<table>
+<thead><tr><th>时间</th><th>文件名</th><th>状态</th><th>总行数</th><th>成功</th><th>异常</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table>"""
 
 
 @router.get("/batches/{batch_id}/errors", response_model=ErrorListResponse)

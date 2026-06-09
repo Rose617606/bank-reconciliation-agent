@@ -1,0 +1,68 @@
+/* Bank Reconciliation Agent — Minimal clean styles */
+:root {
+    --primary: #2563eb;
+    --success: #16a34a;
+    --warning: #f59e0b;
+    --danger: #dc2626;
+    --gray-50: #f9fafb;
+    --gray-100: #f3f4f6;
+    --gray-200: #e5e7eb;
+    --gray-600: #4b5563;
+    --gray-900: #111827;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--gray-50);
+    color: var(--gray-900);
+    line-height: 1.6;
+}
+
+.container { max-width: 960px; margin: 0 auto; padding: 1.5rem; }
+
+/* Header */
+header { background: white; border-bottom: 1px solid var(--gray-200); padding: 1rem 1.5rem; }
+header h1 { font-size: 1.25rem; color: var(--primary); }
+nav { display: flex; gap: 1.5rem; margin-top: 0.5rem; }
+nav a { color: var(--gray-600); text-decoration: none; font-size: 0.875rem; }
+nav a:hover { color: var(--primary); }
+
+/* Cards */
+.card { background: white; border: 1px solid var(--gray-200); border-radius: 8px; padding: 1.5rem; margin-bottom: 1rem; }
+.card h2 { font-size: 1.1rem; margin-bottom: 1rem; }
+
+/* Forms */
+.form-group { margin-bottom: 1rem; }
+.form-group label { display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.25rem; color: var(--gray-600); }
+.form-group select, .form-group input[type="file"] { width: 100%; padding: 0.5rem; border: 1px solid var(--gray-200); border-radius: 6px; font-size: 0.875rem; }
+
+/* Buttons */
+.btn { display: inline-block; padding: 0.5rem 1rem; border-radius: 6px; font-size: 0.875rem; font-weight: 500; border: none; cursor: pointer; text-decoration: none; }
+.btn-primary { background: var(--primary); color: white; }
+.btn-success { background: var(--success); color: white; }
+.btn-danger { background: var(--danger); color: white; }
+.btn:hover { opacity: 0.9; }
+
+/* Status badges */
+.badge { display: inline-block; padding: 0.125rem 0.5rem; border-radius: 12px; font-size: 0.75rem; font-weight: 500; }
+.badge-completed { background: #dcfce7; color: var(--success); }
+.badge-needs_review { background: #fef3c7; color: #92400e; }
+.badge-failed { background: #fee2e2; color: var(--danger); }
+.badge-pending { background: var(--gray-100); color: var(--gray-600); }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+th, td { padding: 0.625rem 0.75rem; text-align: left; border-bottom: 1px solid var(--gray-200); }
+th { font-weight: 600; color: var(--gray-600); font-size: 0.75rem; text-transform: uppercase; }
+tr:hover { background: var(--gray-50); }
+
+/* Amount styles */
+.amount-positive { color: var(--success); }
+.amount-negative { color: var(--danger); }
+
+/* Result area */
+#result { margin-top: 1rem; }
+.error-list { max-height: 400px; overflow-y: auto; }
+.error-item { padding: 0.5rem; border-left: 3px solid var(--warning); margin-bottom: 0.5rem; background: #fffbeb; }
