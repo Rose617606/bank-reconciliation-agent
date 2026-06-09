@@ -76,3 +76,7 @@
 | 2026-06-09 15:07:10 | 📝 编辑 | `main.py` | 修改<br>替换: `from fastapi import FastAPI...` |
 | 2026-06-09 15:07:14 | 📝 编辑 | `main.py` | 修改<br>替换: `app.include_router(import_router)...` |
 | 2026-06-09 15:07:22 | 🧪 测试 | — | 运行测试 |
+| 2026-06-09 15:07:35 | ✏️ 写入 | `vercel.json` | 创建/覆写 |
+| 2026-06-09 15:08:24 | 📝 编辑 | `services\matching_service.py` | 修改<br>替换: `def _exact_match(self, btx: ReconTransaction, ltx: ReconTran...` |
+| 2026-06-09 15:08:35 | 🧪 测试 | — | 运行测试 |
+| 2026-06-09 15:08:50 | ✏️ 写入 | `README.md` | 创建/覆写 |

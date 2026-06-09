@@ -228,15 +228,12 @@ class MatchingEngine:
     # ── Match predicates ──────────────────────────────────────────────
 
     def _exact_match(self, btx: ReconTransaction, ltx: ReconTransaction) -> bool:
-        """Exact: same absolute amount, same date, matching serial/reference."""
+        """Exact: same absolute amount, same date, matching counterparty."""
         if abs(btx.amount) != abs(ltx.amount):
             return False
         if btx.transaction_date != ltx.transaction_date:
             return False
-        # If both have serial numbers, they must match
-        if btx.serial_no and ltx.serial_no:
-            return btx.serial_no == ltx.serial_no
-        # Otherwise, counterparty must match
+        # If both have counterparty, they must match
         if btx.counterparty and ltx.counterparty:
             return self._normalize(btx.counterparty) == self._normalize(ltx.counterparty)
         return True
