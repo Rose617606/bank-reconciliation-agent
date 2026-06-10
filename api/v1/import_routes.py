@@ -144,6 +144,8 @@ async def upload_statement_graph(
         bank_config_id=str(bank_config_id),
         file_path=str(file_path),
         encoding_hint=bank_cfg.encoding,
+        date_format=bank_cfg.date_format,
+        amount_config=bank_cfg.amount_config,
         column_mapping_config={
             k: v for k, v in bank_cfg.column_mapping.items()
             if k != "_delimiter"

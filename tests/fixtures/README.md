@@ -43,15 +43,16 @@
 - **预期行为**：解析时自动去除逗号、引号，转换为 Decimal
 - **对应测试**：`test_icbc_amount_directions`
 
-### 4. 日期格式不匹配（cmb_202505.csv）
+### 4. CMB 单金额+方向模式（cmb_202505.csv）
 
 ```
 2025-05-03,2025-05-03,CMB202505030001,物业费支付,借,8500.00,...
 ```
 
-- **问题**：日期 `2025-05-03` 使用 `YYYY-MM-DD` 格式，但 CMB 配置的 `date_format` 是 `%Y%m%d`
-- **预期行为**：日期解析失败，触发解析错误，批次状态进入 `needs_review`
-- **对应测试**：`test_cmb_fixture_runs`（注释标注 "date format mismatch is known issue"）
+- **设计**：CMB 使用单一金额列 + 借贷标志，与 ICBC/BOC 的借贷分列不同
+- **配置**：`amount.mode: single_column_with_direction`，`direction_column: direction`，`direction_values: {debit: ["借"], credit: ["贷"]}`
+- **预期行为**：CSV 正常解析，金额根据借贷标志自动带符号（借=负，贷=正）
+- **对应测试**：`test_cmb_fixture_runs`
 
 ## 总账数据（general_ledger_202505.csv）
 

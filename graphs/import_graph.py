@@ -38,6 +38,8 @@ class ImportState:
     encoding_hint: str = "UTF-8"
     column_mapping_config: dict[str, Any] = field(default_factory=dict)
     column_mapping: dict[str, int] = field(default_factory=dict)
+    date_format: str = "%Y%m%d"
+    amount_config: dict[str, Any] = field(default_factory=dict)
     raw_rows: list[dict[str, Any]] = field(default_factory=list)
     parsed_transactions: list[dict[str, Any]] = field(default_factory=list)
     import_errors: list[dict[str, Any]] = field(default_factory=list)
@@ -142,8 +144,8 @@ async def node_llm_map_columns(state: ImportState) -> dict:
 
 
 async def node_parse_rows(state: ImportState) -> dict:
-    """Parse CSV rows using the resolved column mapping."""
-    amount_config = {
+    """Parse CSV rows using the resolved column mapping and bank-specific config."""
+    amount_cfg = state.amount_config if state.amount_config else {
         "mode": "separate_columns",
         "remove_chars": [",", " "],
         "debit_column": "debit_amount",
@@ -156,8 +158,8 @@ async def node_parse_rows(state: ImportState) -> dict:
         "header_row": 0,
         "delimiter": ",",
         "columns": state.column_mapping_config,
-        "date_format": "%Y%m%d",
-        "amount": amount_config,
+        "date_format": state.date_format,
+        "amount": amount_cfg,
     })
 
     parsed = parser.parse(state.file_path)
