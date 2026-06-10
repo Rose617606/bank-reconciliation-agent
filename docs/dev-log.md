@@ -150,3 +150,78 @@
 | 2026-06-09 17:09:40 | 🧪 测试 | — | 运行测试 |
 | 2026-06-09 17:10:00 | 🏁 会话结束 | — | — |
 | 2026-06-09 17:21:00 | 🧪 测试 | — | 运行测试 |
+| 2026-06-10 10:09:36 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:13:58 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:16:37 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:18:32 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:20:25 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:23:46 | ✏️ 写入 | `tests\fixtures\README.md` | 创建/覆写 |
+| 2026-06-10 10:23:51 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:24:44 | 📝 编辑 | `static\index.html` | 修改<br>替换: `<form hx-post="/api/v1/import/upload"...` |
+| 2026-06-10 10:24:49 | 📝 编辑 | `static\index.html` | 修改<br>替换: `<!-- htmx: also swap on error so user sees validation messag...` |
+| 2026-06-10 10:25:26 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:28:13 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:32:33 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:33:35 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:40:21 | ✏️ 写入 | `api\v1\ledger_routes.py` | 创建/覆写 |
+| 2026-06-10 10:40:27 | 📝 编辑 | `main.py` | 修改<br>替换: `from api.v1.bank_routes import router as bank_router...` |
+| 2026-06-10 10:40:32 | 📝 编辑 | `main.py` | 修改<br>替换: `app.include_router(bank_router)...` |
+| 2026-06-10 10:40:47 | 📝 编辑 | `api\v1\import_routes.py` | 修改<br>替换: `@router.get("/batches/{batch_id}/errors", response_model=Err...` |
+| 2026-06-10 10:41:09 | 📝 编辑 | `api\v1\reconcile_routes.py` | 修改<br>替换: `return {...` |
+| 2026-06-10 10:41:26 | ✏️ 写入 | `static\index.html` | 创建/覆写 |
+| 2026-06-10 10:41:46 | ✏️ 写入 | `static\batches.html` | 创建/覆写 |
+| 2026-06-10 10:41:55 | 📝 编辑 | `api\v1\import_routes.py` | 修改<br>替换: `rows.append(...` |
+| 2026-06-10 10:42:08 | ✏️ 写入 | `static\reconcile.html` | 创建/覆写 |
+| 2026-06-10 10:42:25 | 📝 编辑 | `static\style.css` | 修改<br>替换: `/* Result area */...` |
+| 2026-06-10 10:44:19 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:47:04 | 🏁 会话结束 | — | — |
+| 2026-06-10 10:51:38 | 📝 编辑 | `static\index.html` | 修改<br>替换: `<form hx-post="/api/v1/import/upload"...` |
+| 2026-06-10 10:52:04 | 📝 编辑 | `static\index.html` | 修改<br>替换: `<div id="bank-result"></div>...` |
+| 2026-06-10 10:56:46 | 🏁 会话结束 | — | — |
+| 2026-06-10 11:02:18 | 🏁 会话结束 | — | — |
+| 2026-06-10 11:05:37 | 🏁 会话结束 | — | — |
+| 2026-06-10 11:09:51 | 📝 编辑 | `graphs\import_graph.py` | 修改<br>替换: `column_mapping_config: dict[str, Any] = field(default_factor...` |
+| 2026-06-10 11:09:58 | 📝 编辑 | `graphs\import_graph.py` | 修改<br>替换: `async def node_parse_rows(state: ImportState) -> dict:...` |
+| 2026-06-10 11:11:13 | 🏁 会话结束 | — | — |
+| 2026-06-10 11:16:03 | 🏁 会话结束 | — | — |
+| 2026-06-10 11:18:18 | 🏁 会话结束 | — | — |
+| 2026-06-10 11:25:57 | ✏️ 写入 | `services\reconcile_service.py` | 创建/覆写 |
+| 2026-06-10 11:26:24 | ✏️ 写入 | `api\v1\reconcile_routes.py` | 创建/覆写 |
+| 2026-06-10 11:26:36 | ✏️ 写入 | `static\reconcile.html` | 创建/覆写 |
+| 2026-06-10 11:27:18 | 📝 编辑 | `api\v1\reconcile_routes.py` | 修改<br>替换: `bank_only = report["unmatched_bank_count"]...` |
+| 2026-06-10 11:27:29 | 📝 编辑 | `services\reconcile_service.py` | 修改<br>替换: `if orig and orig.counterparty:...` |
+| 2026-06-10 11:27:49 | 📝 编辑 | `services\reconcile_service.py` | 修改<br>替换: `if is_internal:...` |
+| 2026-06-10 11:28:45 | 🏁 会话结束 | — | — |
+| 2026-06-10 11:34:51 | 🏁 会话结束 | — | — |
+| 2026-06-10 11:36:43 | 🏁 会话结束 | — | — |
+| 2026-06-10 11:38:17 | 🏁 会话结束 | — | — |
+| 2026-06-10 11:49:20 | 🏁 会话结束 | — | — |
+| 2026-06-10 12:42:31 | ✏️ 写入 | `schemas\reconcile_schemas.py` | 创建/覆写 |
+| 2026-06-10 12:46:35 | ✏️ 写入 | `static\reconcile.html` | 创建/覆写 |
+| 2026-06-10 12:50:02 | 🧪 测试 | — | 运行测试 |
+| 2026-06-10 12:51:11 | 🧪 测试 | — | 运行测试 |
+| 2026-06-10 12:52:31 | 🧪 测试 | — | 运行测试 |
+| 2026-06-10 12:52:51 | 🧪 测试 | — | 运行测试 |
+| 2026-06-10 12:53:02 | 🏁 会话结束 | — | — |
+| 2026-06-10 12:53:09 | 🏁 会话结束 | — | — |
+| 2026-06-10 12:58:47 | 📝 编辑 | `schemas\reconcile_schemas.py` | 修改<br>替换: `# Per-pass match counts...` |
+| 2026-06-10 12:58:51 | 📝 编辑 | `schemas\reconcile_schemas.py` | 修改<br>替换: `# Pass counts...` |
+| 2026-06-10 12:59:49 | 📝 编辑 | `static\reconcile.html` | 修改<br>替换: `html += `<div class="summary-item"><span class="num" style="...` |
+| 2026-06-10 13:00:00 | 🧪 测试 | — | 运行测试 |
+| 2026-06-10 13:01:29 | 🧪 测试 | — | 运行测试 |
+| 2026-06-10 13:02:12 | 🏁 会话结束 | — | — |
+| 2026-06-10 18:06:07 | 🏁 会话结束 | — | — |
+| 2026-06-10 18:06:47 | 🏁 会话结束 | — | — |
+| 2026-06-10 18:14:58 | 🏁 会话结束 | — | — |
+| 2026-06-10 18:23:44 | 📝 编辑 | `models\bank_transaction.py` | 修改<br>替换: `class MatchStatus(str, enum.Enum):...` |
+| 2026-06-10 18:26:47 | 📝 编辑 | `static\reconcile.html` | 修改<br>替换: `function showReviewPanel(data) {...` |
+| 2026-06-10 18:26:59 | 📝 编辑 | `static\reconcile.html` | 修改<br>替换: `async function submitReview() {...` |
+| 2026-06-10 18:27:20 | 📝 编辑 | `static\reconcile.html` | 修改<br>替换: `.review-panel { margin-top: 1.5rem; padding: 1rem; backgroun...` |
+| 2026-06-10 18:27:37 | 🧪 测试 | — | 运行测试 |
+| 2026-06-10 18:37:12 | 🏁 会话结束 | — | — |
+| 2026-06-10 18:43:02 | 🏁 会话结束 | — | — |
+| 2026-06-10 18:43:38 | 🏁 会话结束 | — | — |
+| 2026-06-10 18:44:54 | 🏁 会话结束 | — | — |
+| 2026-06-10 18:48:24 | 🏁 会话结束 | — | — |
+| 2026-06-10 18:49:58 | 📝 编辑 | `main.py` | 修改<br>替换: `@asynccontextmanager...` |
+| 2026-06-10 18:50:26 | 🏁 会话结束 | — | — |
