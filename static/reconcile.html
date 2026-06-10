@@ -21,6 +21,7 @@
 }
 .summary-item .num { display: block; font-size: 1.75rem; font-weight: 700; }
 .summary-item .label { display: block; font-size: 0.75rem; color: var(--gray-600); margin-top: 0.25rem; }
+.reconcile-report h3 { margin: 1.5rem 0 0.5rem; font-size: 0.95rem; }
 </style>
 </head>
 <body>
@@ -35,49 +36,31 @@
 
 <main class="container">
   <div class="card">
-    <h2>🔍 选择批次 运行对账</h2>
-    <div class="form-group">
-      <label>选择已导入的批次</label>
-      <select name="batch_id" id="batch-select"
-              hx-get="/api/v1/import/batches"
-              hx-target="#batch-options" hx-trigger="load">
-        <option value="">加载批次列表...</option>
-      </select>
-      <div id="batch-options" style="display:none"></div>
-    </div>
-    <input type="hidden" name="account_id" value="11111111-1111-1111-1111-111111111111">
+    <h2>🔍 全局对账</h2>
+    <p style="color: var(--gray-600); font-size: 0.875rem; margin-bottom: 1rem;">
+      将所有已导入的银行流水与总账分录进行自动匹配。<br>
+      匹配维度：金额 + 日期 + 对方单位，容差 0.02 元。
+    </p>
     <button class="btn btn-primary"
             hx-get="/api/v1/reconcile/result-html"
-            hx-include="[name='batch_id'], [name='account_id']"
             hx-target="#reconcile-result"
             hx-indicator="#reconcile-spinner">
-      运行对账
+      🔄 运行对账
     </button>
     <span id="reconcile-spinner" class="htmx-indicator">⏳ 对账计算中...</span>
   </div>
 
+  <div class="card">
+    <h2>📊 对账结果</h2>
+    <p style="color: var(--gray-600); font-size: 0.75rem;">
+      匹配成功 = 银行流水 ↔ 总账分录一致<br>
+      银行独有 = 银行有记录但总账未找到对应（可能漏记/未达账项）<br>
+      总账待查 = 总账有对方单位但未匹配到银行流水（可能银行流水未导入）<br>
+      内部转账 = 预提/暂估/内部转账，无对方单位，无需对账
+    </p>
+  </div>
+
   <div id="reconcile-result"></div>
 </main>
-
-<script>
-// Transform the JSON batch list into <option> elements
-document.addEventListener('htmx:afterSwap', function(evt) {
-  if (evt.target.id === 'batch-options') {
-    try {
-      var data = JSON.parse(evt.detail.xhr.responseText);
-      var select = document.getElementById('batch-select');
-      select.innerHTML = '<option value="">-- 选择批次 --</option>';
-      (data.batches || []).forEach(function(b) {
-        var opt = document.createElement('option');
-        opt.value = b.id;
-        opt.textContent = b.original_filename + ' (' + b.total_rows + '条, ' + b.status + ')';
-        select.appendChild(opt);
-      });
-    } catch(e) {
-      console.error('Failed to parse batch list', e);
-    }
-  }
-});
-</script>
 </body>
 </html>
