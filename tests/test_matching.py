@@ -86,39 +86,17 @@ class TestAmountDateMatch:
         ledger = [_ledger_tx("l1", "2025-05-09", "-1000.00")]
         report = engine.reconcile(bank, ledger)
         assert len(report.matched) == 1
-        assert report.matched[0].confidence == 0.90
+        # Dynamic confidence: 0.99 - 0*0.03 - 1*0.02 = 0.97
+        assert report.matched[0].confidence == 0.97
 
     def test_date_outside_tolerance(self):
         engine = MatchingEngine(date_tolerance_days=3)
         bank = [_bank_tx("b1", "2025-05-08", "-1000.00")]
         ledger = [_ledger_tx("l1", "2025-05-15", "-1000.00")]
         report = engine.reconcile(bank, ledger)
-        # 7 days > 3 day tolerance, but within 7 day fuzzy window → would be pass 3
-        # But pass 3 requires fuzzy text match, and summaries are empty
-        # Actually, fuzzy on empty strings gives 100 score, so it might match in pass 3
+        # 7 days > 3 day tolerance → should not match (goes to human review)
         match_types = {m.match_type for m in report.matched}
         assert "amount_date" not in match_types
-
-
-class TestFuzzyMatch:
-    """Pass 3: fuzzy counterparty/summary within 7-day window."""
-
-    def test_similar_counterparty(self):
-        engine = MatchingEngine(fuzzy_date_days=7, fuzzy_score_threshold=60)
-        bank = [_bank_tx("b1", "2025-05-08", "-1000.00", "深圳华强电子有限公司", "货款")]
-        ledger = [_ledger_tx("l1", "2025-05-12", "-1000.00", "深圳华强电子", "货款支付")]
-        report = engine.reconcile(bank, ledger)
-        # Pass 1 fails (diff date), Pass 2 fails (>3 days), Pass 3 should match
-        matched = [m for m in report.matched if m.match_type == "fuzzy"]
-        assert len(matched) >= 1
-
-    def test_completely_different(self):
-        engine = MatchingEngine()
-        bank = [_bank_tx("b1", "2025-05-08", "-1000.00", "深圳华强", "货款")]
-        ledger = [_ledger_tx("l1", "2025-05-12", "-1000.00", "北京云智", "服务费")]
-        report = engine.reconcile(bank, ledger)
-        matched = [m for m in report.matched if m.match_type == "fuzzy"]
-        assert len(matched) == 0
 
 
 class TestReconciliationReport:

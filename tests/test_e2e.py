@@ -87,8 +87,6 @@ class TestE2E:
         engine = MatchingEngine(
             amount_tolerance=Decimal("0.02"),
             date_tolerance_days=3,
-            fuzzy_date_days=7,
-            fuzzy_score_threshold=60,
         )
         report = engine.reconcile(all_bank, all_ledger)
 

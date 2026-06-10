@@ -192,7 +192,7 @@ class TestReconcileAPI:
         batch_id, _ = await _seed_batch_and_txs(client, _account_id, _bank_config_id)
 
         resp = await client.get(
-            f"/api/v1/reconcile/batches/{batch_id}/report",
+            "/api/v1/reconcile/report",
             params={"account_id": str(_account_id)},
         )
         assert resp.status_code == 200, resp.text
@@ -208,7 +208,7 @@ class TestReconcileAPI:
         batch_id, _ = await _seed_batch_and_txs(client, _account_id, _bank_config_id)
 
         resp = await client.post(
-            f"/api/v1/reconcile/run?batch_id={batch_id}",
+            "/api/v1/reconcile/run",
             json={"account_id": str(_account_id)},
         )
         body = resp.json()
@@ -218,7 +218,7 @@ class TestReconcileAPI:
             assert "ledger_tx_id" in match
             assert "confidence" in match
             assert match["confidence"] > 0
-            assert match["match_type"] in ("exact", "amount_date", "fuzzy", "aggregate")
+            assert match["match_type"] in ("exact", "amount_date")
 
     async def test_correct_match(self, client: AsyncClient):
         """PUT /reconcile/matches/{id}/correct → records correction."""

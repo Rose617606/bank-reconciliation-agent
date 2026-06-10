@@ -1,20 +1,22 @@
-"""Reconciliation matching engine — 4-pass cascade.
+"""Reconciliation matching engine — 2-pass + human review.
 
-Design borrowed from Transaction-Reconciliation-Engine (kingsleyonoh):
-  Pass 1: Exact match (amount, date, reference)          → confidence 1.00
-  Pass 2: Amount + Date tolerance (±3 days)               → confidence 0.90
-  Pass 3: Fuzzy counterparty/summary (±7 days)             → confidence 0.70–0.89
-  Pass 4: 1:N aggregate (sum of bank entries = 1 ledger)  → confidence 0.50–0.69
+Pass 1: Exact match (same abs amount, same date)           → confidence 1.00
+Pass 2: Date-offset match (same amount, date ≤3 days)      → confidence 0.90–0.99
+Rest  → LangGraph interrupt for human review
 
-Also incorporates reconPy's score-based matching approach.
+Design philosophy: if Pass 1+2 don't cover the vast majority,
+the problem is in the data or accounting, not in the matching algorithm.
+More passes just mask real issues with false confidence.
 """
 
+import logging
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from rapidfuzz import fuzz
+logger = logging.getLogger(__name__)
+
 
 # ── Data structures ──────────────────────────────────────────────────
 
@@ -23,14 +25,17 @@ from rapidfuzz import fuzz
 class ReconTransaction:
     """Normalized transaction for reconciliation matching."""
     id: str
-    source: str  # "bank" or "ledger"
+    source: str           # "bank" | "ledger"
     transaction_date: date
-    amount: Decimal  # signed: positive=credit, negative=debit
+    amount: Decimal       # signed: positive=income, negative=expense
     counterparty: str | None = None
     summary: str = ""
-    serial_no: str = ""
+    serial_no: str = ""   # bank: 流水号 / ledger: 凭证号
+    voucher_no: str = ""  # ledger: 凭证号 (alias)
     raw_data: dict[str, Any] = field(default_factory=dict)
     matched: bool = False
+    rejected: bool = False
+    reject_reason: str = ""
 
 
 @dataclass
@@ -38,10 +43,17 @@ class MatchResult:
     bank_tx: ReconTransaction
     ledger_tx: ReconTransaction
     confidence: float
-    match_type: str  # "exact", "amount_date", "fuzzy", "aggregate", "manual"
+    match_type: str       # "exact" | "amount_date"
     match_rule: str
+    pass_label: str = ""
     amount_diff: Decimal = Decimal("0")
     date_diff_days: int = 0
+
+
+@dataclass
+class RejectedItem:
+    tx: ReconTransaction
+    reason: str           # "duplicate_serial"
 
 
 @dataclass
@@ -49,261 +61,173 @@ class ReconciliationReport:
     matched: list[MatchResult] = field(default_factory=list)
     unmatched_bank: list[ReconTransaction] = field(default_factory=list)
     unmatched_ledger: list[ReconTransaction] = field(default_factory=list)
+    rejected: list[RejectedItem] = field(default_factory=list)
     total_bank: int = 0
     total_ledger: int = 0
+    pass1_count: int = 0
+    pass2_count: int = 0
 
     @property
     def match_rate(self) -> float:
-        if self.total_bank == 0:
-            return 0.0
-        return len(self.matched) / self.total_bank
+        return len(self.matched) / self.total_bank if self.total_bank else 0.0
+
+    @property
+    def matched_count(self) -> int:
+        return len(self.matched)
+
+    @property
+    def unmatched_bank_count(self) -> int:
+        return len(self.unmatched_bank)
+
+    @property
+    def unmatched_ledger_count(self) -> int:
+        return len(self.unmatched_ledger)
+
+    @property
+    def rejected_count(self) -> int:
+        return len(self.rejected)
 
 
 # ── Matching engine ──────────────────────────────────────────────────
 
 
 class MatchingEngine:
-    """4-pass cascading reconciliation matcher."""
+    """2-pass reconciliation matcher. Unmatched → human review."""
 
     def __init__(
         self,
         amount_tolerance: Decimal = Decimal("0.02"),
         date_tolerance_days: int = 3,
-        fuzzy_date_days: int = 7,
-        fuzzy_score_threshold: int = 80,
-        min_confidence: float = 0.5,
-        aggregate_amount_tolerance: Decimal = Decimal("0.20"),
     ):
         self.amount_tolerance = amount_tolerance
         self.date_tolerance_days = date_tolerance_days
-        self.fuzzy_date_days = fuzzy_date_days
-        self.fuzzy_score_threshold = fuzzy_score_threshold
-        self.min_confidence = min_confidence
-        self.aggregate_amount_tolerance = aggregate_amount_tolerance
 
     def reconcile(
         self,
         bank_transactions: list[ReconTransaction],
         ledger_transactions: list[ReconTransaction],
     ) -> ReconciliationReport:
-        """Run the full 4-pass reconciliation pipeline."""
-        # Work on mutable copies
-        unmatched_bank = [tx for tx in bank_transactions]
-        unmatched_ledger = [tx for tx in ledger_transactions]
+        """Run 2-pass reconciliation:
+
+        1. Detect & reject duplicates (bank side)
+        2. Pass 1: exact match (same abs amount, same date)
+        3. Pass 2: same amount, date within tolerance
+        4. Remainder → human review (unmatched/rejected)
+        """
+        # ── Dedup ──
+        duplicate_ids, non_dupes = self._detect_duplicates(bank_transactions)
+        unmatched_bank = list(non_dupes)
+        unmatched_ledger = list(ledger_transactions)
         all_matches: list[MatchResult] = []
+        all_rejected: list[RejectedItem] = []
 
-        # ── Pass 1: Exact match ──
-        pass1_matches = self._pass_exact(unmatched_bank, unmatched_ledger)
-        all_matches.extend(pass1_matches)
-        self._remove_matched(unmatched_bank, unmatched_ledger, pass1_matches)
+        for dup_id in duplicate_ids:
+            dup_tx = next(tx for tx in bank_transactions if tx.id == dup_id)
+            dup_tx.rejected = True
+            dup_tx.reject_reason = "duplicate_serial"
+            all_rejected.append(RejectedItem(tx=dup_tx, reason="duplicate_serial"))
 
-        # ── Pass 2: Amount + Date tolerance ──
-        pass2_matches = self._pass_amount_date(unmatched_bank, unmatched_ledger)
-        all_matches.extend(pass2_matches)
-        self._remove_matched(unmatched_bank, unmatched_ledger, pass2_matches)
+        # ── Pass 1: Exact ──
+        pass1 = self._pass_exact(unmatched_bank, unmatched_ledger)
+        all_matches.extend(pass1)
+        self._remove_matched(unmatched_bank, unmatched_ledger, pass1)
 
-        # ── Pass 3: Fuzzy counterparty/summary ──
-        pass3_matches = self._pass_fuzzy(unmatched_bank, unmatched_ledger)
-        all_matches.extend(pass3_matches)
-        self._remove_matched(unmatched_bank, unmatched_ledger, pass3_matches)
+        # ── Pass 2: Date offset ──
+        pass2 = self._pass_amount_date(unmatched_bank, unmatched_ledger)
+        all_matches.extend(pass2)
+        self._remove_matched(unmatched_bank, unmatched_ledger, pass2)
 
-        # ── Pass 4: 1:N aggregate ──
-        pass4_matches = self._pass_aggregate(unmatched_bank, unmatched_ledger)
-        all_matches.extend(pass4_matches)
-        self._remove_matched(unmatched_bank, unmatched_ledger, pass4_matches)
+        # ── Unmatched go to human review; no further annotation ──
 
         return ReconciliationReport(
             matched=all_matches,
             unmatched_bank=unmatched_bank,
             unmatched_ledger=unmatched_ledger,
+            rejected=all_rejected,
             total_bank=len(bank_transactions),
             total_ledger=len(ledger_transactions),
+            pass1_count=len(pass1),
+            pass2_count=len(pass2),
         )
 
-    # ── Pass implementations ──────────────────────────────────────────
+    # ── Duplicate detection ───────────────────────────────────────────
+
+    def _detect_duplicates(
+        self, bank_txs: list[ReconTransaction]
+    ) -> tuple[list[str], list[ReconTransaction]]:
+        """First occurrence of each serial_no is kept; subsequent ones are rejected."""
+        seen: dict[str, str] = {}
+        duplicates: list[str] = []
+        non_dupes: list[ReconTransaction] = []
+
+        for tx in bank_txs:
+            key = tx.serial_no
+            if not key:
+                non_dupes.append(tx)
+            elif key in seen:
+                duplicates.append(tx.id)
+                logger.info("Duplicate serial_no '%s': tx=%s rejected", key, tx.id)
+            else:
+                seen[key] = tx.id
+                non_dupes.append(tx)
+
+        return duplicates, non_dupes
+
+    # ── Pass 1: Exact ─────────────────────────────────────────────────
 
     def _pass_exact(
         self, bank_txs: list[ReconTransaction], ledger_txs: list[ReconTransaction]
     ) -> list[MatchResult]:
-        """Pass 1: Exact match on amount AND date AND reference."""
+        """Match on same abs(amount) AND same date."""
         matches = []
         for btx in bank_txs:
             for ltx in ledger_txs:
-                if self._exact_match(btx, ltx):
+                if abs(btx.amount) == abs(ltx.amount) and btx.transaction_date == ltx.transaction_date:
                     matches.append(MatchResult(
-                        bank_tx=btx,
-                        ledger_tx=ltx,
+                        bank_tx=btx, ledger_tx=ltx,
                         confidence=1.0,
                         match_type="exact",
                         match_rule="exact_amount_date",
+                        pass_label="Pass 1",
                     ))
-                    break  # One-to-one: only match first
+                    break  # one-to-one
         return matches
+
+    # ── Pass 2: Date-offset ───────────────────────────────────────────
 
     def _pass_amount_date(
         self, bank_txs: list[ReconTransaction], ledger_txs: list[ReconTransaction]
     ) -> list[MatchResult]:
-        """Pass 2: Amount within tolerance AND date within tolerance."""
+        """Match on same abs(amount) with date offset ≤ tolerance."""
         matches = []
         for btx in bank_txs:
             best: MatchResult | None = None
+            best_diff = Decimal("999999999")
             for ltx in ledger_txs:
-                result = self._amount_date_match(btx, ltx)
-                if result and (best is None or result.amount_diff < best.amount_diff):
-                    best = result
-            if best:
-                matches.append(best)
-        return matches
-
-    def _pass_fuzzy(
-        self, bank_txs: list[ReconTransaction], ledger_txs: list[ReconTransaction]
-    ) -> list[MatchResult]:
-        """Pass 3: Amount within tolerance, date within fuzzy window, fuzzy description."""
-        matches = []
-        for btx in bank_txs:
-            best: MatchResult | None = None
-            best_score = 0
-            for ltx in ledger_txs:
-                result = self._fuzzy_match(btx, ltx)
-                if result and result.confidence > best_score:
-                    best = result
-                    best_score = result.confidence
-            if best:
-                matches.append(best)
-        return matches
-
-    def _pass_aggregate(
-        self, bank_txs: list[ReconTransaction], ledger_txs: list[ReconTransaction]
-    ) -> list[MatchResult]:
-        """Pass 4: 1:N aggregate — multiple bank entries sum to one ledger entry."""
-        matches = []
-        remaining_bank = list(bank_txs)
-        remaining_ledger = list(ledger_txs)
-
-        for ltx in list(remaining_ledger):
-            # Find bank entries within date window that might sum to ledger amount
-            window_txs = [
-                btx for btx in remaining_bank
-                if self._date_diff(btx.transaction_date, ltx.transaction_date) <= self.fuzzy_date_days
-            ]
-            if len(window_txs) < 2:
-                continue
-
-            # Try to find combination that sums to ledger amount
-            # Simple approach: check 2-3 entries
-            for i in range(len(window_txs)):
-                remaining = abs(ltx.amount) - abs(window_txs[i].amount)
-                if remaining <= self.amount_tolerance:
-                    continue  # Single match, not aggregate
-                for j in range(i + 1, len(window_txs)):
-                    total = abs(window_txs[i].amount) + abs(window_txs[j].amount)
-                    # 聚合匹配使用独立容差 — 多笔舍入误差叠加需要更宽松的阈值
-                    if abs(total - abs(ltx.amount)) <= self.aggregate_amount_tolerance:
-                        confidence = 0.65 - (abs(total - abs(ltx.amount)) / max(abs(ltx.amount), Decimal("0.01"))) * Decimal("0.2")
-                        if float(confidence) >= self.min_confidence:
-                            # Create a "virtual" bank transaction
-                            virtual_bank = ReconTransaction(
-                                id=f"aggregate:{window_txs[i].id}+{window_txs[j].id}",
-                                source="bank",
-                                transaction_date=window_txs[i].transaction_date,
-                                amount=-ltx.amount,
-                                counterparty=window_txs[i].counterparty,
-                                summary=f"聚合匹配: {window_txs[i].summary} + {window_txs[j].summary}",
-                            )
-                            matches.append(MatchResult(
-                                bank_tx=virtual_bank,
-                                ledger_tx=ltx,
-                                confidence=float(round(Decimal("1") - (
-                                    abs(total - abs(ltx.amount)) / max(abs(ltx.amount), Decimal("0.01"))
-                                ), 2)),
-                                match_type="aggregate",
-                                match_rule="1:N_aggregate",
-                            ))
-                            remaining_bank = [b for b in remaining_bank if b.id not in (window_txs[i].id, window_txs[j].id)]
-                            remaining_ledger.remove(ltx)
-                            break
-                else:
+                amount_diff = abs(abs(btx.amount) - abs(ltx.amount))
+                date_diff = self._date_diff(btx.transaction_date, ltx.transaction_date)
+                if amount_diff > self.amount_tolerance:
                     continue
-                break
-
+                if date_diff > self.date_tolerance_days:
+                    continue
+                if amount_diff < best_diff:
+                    conf = round(0.99 - float(amount_diff / Decimal("1")) * 0.03 - date_diff * 0.02, 2)
+                    conf = max(0.90, min(0.99, conf))
+                    best = MatchResult(
+                        bank_tx=btx, ledger_tx=ltx,
+                        confidence=conf,
+                        match_type="amount_date",
+                        match_rule=f"date_offset_{date_diff}d",
+                        pass_label="Pass 2",
+                        amount_diff=amount_diff,
+                        date_diff_days=date_diff,
+                    )
+                    best_diff = amount_diff
+            if best:
+                matches.append(best)
         return matches
-
-    # ── Match predicates ──────────────────────────────────────────────
-
-    def _exact_match(self, btx: ReconTransaction, ltx: ReconTransaction) -> bool:
-        """Exact: same absolute amount, same date, matching counterparty."""
-        if abs(btx.amount) != abs(ltx.amount):
-            return False
-        if btx.transaction_date != ltx.transaction_date:
-            return False
-        # If both have counterparty, they must match
-        if btx.counterparty and ltx.counterparty:
-            return self._normalize(btx.counterparty) == self._normalize(ltx.counterparty)
-        return True
-
-    def _amount_date_match(self, btx: ReconTransaction, ltx: ReconTransaction) -> MatchResult | None:
-        """Amount within tolerance, date within tolerance window."""
-        amount_diff = abs(abs(btx.amount) - abs(ltx.amount))
-        date_diff = self._date_diff(btx.transaction_date, ltx.transaction_date)
-
-        if amount_diff > self.amount_tolerance:
-            return None
-        if date_diff > self.date_tolerance_days:
-            return None
-
-        return MatchResult(
-            bank_tx=btx,
-            ledger_tx=ltx,
-            confidence=0.90,
-            match_type="amount_date",
-            match_rule="amount_date_tolerance",
-            amount_diff=amount_diff,
-            date_diff_days=date_diff,
-        )
-
-    def _fuzzy_match(self, btx: ReconTransaction, ltx: ReconTransaction) -> MatchResult | None:
-        """Amount within tolerance, fuzzy date, fuzzy description match."""
-        amount_diff = abs(abs(btx.amount) - abs(ltx.amount))
-        date_diff = self._date_diff(btx.transaction_date, ltx.transaction_date)
-
-        if amount_diff > self.amount_tolerance:
-            return None
-        if date_diff > self.fuzzy_date_days:
-            return None
-
-        # Both sides empty → skip fuzzy match
-        b_text = (btx.counterparty or "") + " " + (btx.summary or "")
-        l_text = (ltx.counterparty or "") + " " + (ltx.summary or "")
-        if not b_text.strip() and not l_text.strip():
-            return None
-
-        # At least one side should have meaningful text
-        if len(b_text.strip()) < 2 or len(l_text.strip()) < 2:
-            return None
-
-        score = fuzz.token_sort_ratio(b_text.lower(), l_text.lower())
-
-        if score < self.fuzzy_score_threshold:
-            return None
-
-        # Confidence: base 0.70, up to 0.89 based on fuzzy score
-        confidence = 0.70 + (score - self.fuzzy_score_threshold) / (100 - self.fuzzy_score_threshold) * 0.19
-
-        return MatchResult(
-            bank_tx=btx,
-            ledger_tx=ltx,
-            confidence=round(confidence, 2),
-            match_type="fuzzy",
-            match_rule=f"fuzzy_desc_{score}",
-            amount_diff=amount_diff,
-            date_diff_days=date_diff,
-        )
 
     # ── Helpers ───────────────────────────────────────────────────────
-
-    @staticmethod
-    def _normalize(s: str) -> str:
-        return s.strip().lower()
 
     @staticmethod
     def _date_diff(a: date, b: date) -> int:
