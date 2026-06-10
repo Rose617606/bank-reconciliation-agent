@@ -15,6 +15,11 @@ from api.v1.reconcile_routes import router as reconcile_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Ensure DB schema is up to date (MVP: create_all, no Alembic yet)
+    from database import _get_engine, Base
+    engine = _get_engine()
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
     yield
 
 
