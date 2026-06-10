@@ -47,10 +47,10 @@ class BankConfigResponse(BaseModel):
     encoding: str
     skip_rows: int
     header_row: int
-    delimiter: str
-    columns: dict
+    delimiter: str = Field(default=",")
+    columns: dict = Field(validation_alias="column_mapping")
     date_format: str
-    amount: dict
+    amount: dict = Field(validation_alias="amount_config")
     is_active: bool
     created_at: datetime
     updated_at: datetime

@@ -3,28 +3,72 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>银行对账 Agent — 批次列表</title>
+<title>银行对账 Agent — 批次管理</title>
 <link rel="stylesheet" href="/static/style.css">
 <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+<style>
+.batch-row { cursor: pointer; }
+.batch-row:hover { background: var(--gray-100); }
+.batch-row.active { background: #e8f4fd; }
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.summary-item {
+  text-align: center;
+  padding: 0.75rem;
+  background: var(--gray-100);
+  border-radius: 8px;
+}
+.summary-item .num { display: block; font-size: 1.5rem; font-weight: 700; }
+.summary-item .label { display: block; font-size: 0.75rem; color: var(--gray-600); margin-top: 0.25rem; }
+</style>
 </head>
 <body>
 <header>
-  <h1>银行对账 Agent</h1>
+  <h1>🏦 银行对账 Agent</h1>
   <nav>
-    <a href="/static/index.html">导入</a>
-    <a href="/static/batches.html">批次</a>
+    <a href="/static/index.html">📥 导入数据</a>
+    <a href="/static/batches.html">📋 批次管理</a>
+    <a href="/static/reconcile.html">🔍 对账结果</a>
   </nav>
 </header>
 
 <main class="container">
   <div class="card">
-    <h2>导入批次</h2>
+    <h2>📋 导入批次</h2>
     <div hx-get="/api/v1/import/batches-table" hx-trigger="load, every 10s"
          hx-target="#batch-table">
       <p>加载中...</p>
     </div>
-    <div id="batch-table"></div>
+    <div id="batch-table" style="overflow-x:auto"></div>
+  </div>
+
+  <div class="card" id="detail-card" style="display:none">
+    <h2>🔍 批次详情</h2>
+    <div id="batch-detail"></div>
   </div>
 </main>
+
+<script>
+// Click batch row → load detail
+document.addEventListener('htmx:afterSwap', function(evt) {
+  if (evt.target.id === 'batch-table') {
+    document.querySelectorAll('.batch-row').forEach(row => {
+      row.addEventListener('click', function() {
+        document.querySelectorAll('.batch-row').forEach(r => r.classList.remove('active'));
+        this.classList.add('active');
+        var batchId = this.dataset.batchId;
+        document.getElementById('detail-card').style.display = 'block';
+        htmx.ajax('GET', '/api/v1/import/batches/' + batchId + '/detail-html', {
+          target: '#batch-detail'
+        });
+      });
+    });
+  }
+});
+</script>
 </body>
 </html>

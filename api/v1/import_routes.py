@@ -99,7 +99,7 @@ async def list_batches_html(db: AsyncSession = Depends(get_db)):
     for b in batches:
         status_class = f"badge-{b.status.value}"
         rows.append(
-            f"<tr>"
+            f"<tr class='batch-row' data-batch-id='{b.id}' style='cursor:pointer'>"
             f"<td>{b.created_at.strftime('%m-%d %H:%M') if b.created_at else '-'}</td>"
             f"<td>{b.original_filename}</td>"
             f"<td><span class='badge {status_class}'>{b.status.value}</span></td>"
@@ -112,6 +112,65 @@ async def list_batches_html(db: AsyncSession = Depends(get_db)):
     return f"""<table>
 <thead><tr><th>时间</th><th>文件名</th><th>状态</th><th>总行数</th><th>成功</th><th>异常</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table>"""
+
+
+@router.get("/batches/{batch_id}/detail-html", response_class=HTMLResponse)
+async def get_batch_detail_html(batch_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """Return batch transactions + errors as an HTML fragment."""
+    batch = await service.get_batch(db, batch_id)
+    if not batch:
+        return "<p style='color:var(--danger)'>批次不存在</p>"
+
+    transactions = await service.get_batch_transactions(db, batch_id)
+    errors = await service.get_batch_errors(db, batch_id)
+
+    tx_rows = []
+    for t in transactions:
+        amount_str = f"{t.amount:,.2f}"
+        tx_rows.append(
+            f"<tr>"
+            f"<td>{t.transaction_date}</td>"
+            f"<td>{t.serial_no}</td>"
+            f"<td>{t.summary[:16] if t.summary else '-'}</td>"
+            f"<td>{t.counterparty or '-'}</td>"
+            f"<td style='color:{'var(--success)' if t.amount >= 0 else 'var(--danger)'}'>{amount_str}</td>"
+            f"</tr>"
+        )
+
+    err_rows = []
+    for e in errors:
+        err_rows.append(
+            f"<tr>"
+            f"<td>{e.row_number}</td>"
+            f"<td><span class='badge badge-needs_review'>{e.error_type.value}</span></td>"
+            f"<td>{e.column_name or '-'}</td>"
+            f"<td>{e.error_message}</td>"
+            f"</tr>"
+        )
+
+    tx_html = (
+        f"<h3>✅ 成功入库 {batch.matched_rows} 条</h3>"
+        f"<table><thead><tr><th>日期</th><th>流水号</th><th>摘要</th><th>对方</th><th>金额</th></tr></thead>"
+        f"<tbody>{''.join(tx_rows)}</tbody></table>"
+        if tx_rows else
+        "<p style='color:var(--gray-600)'>无成功交易</p>"
+    )
+
+    err_html = (
+        f"<h3>⚠️ 异常 {batch.error_rows} 条</h3>"
+        f"<table><thead><tr><th>行号</th><th>类型</th><th>列</th><th>说明</th></tr></thead>"
+        f"<tbody>{''.join(err_rows)}</tbody></table>"
+        if err_rows else
+        "<p style='color:var(--success)'>无异常</p>"
+    )
+
+    return f"""
+<div class='batch-detail'>
+  <p><strong>文件：</strong>{batch.original_filename} &nbsp;|&nbsp;
+  <strong>状态：</strong><span class='badge badge-{batch.status.value}'>{batch.status.value}</span></p>
+  {tx_html}
+  {err_html}
+</div>"""
 
 
 @router.get("/batches/{batch_id}/errors", response_model=ErrorListResponse)

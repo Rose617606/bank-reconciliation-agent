@@ -66,3 +66,19 @@ tr:hover { background: var(--gray-50); }
 #result { margin-top: 1rem; }
 .error-list { max-height: 400px; overflow-y: auto; }
 .error-item { padding: 0.5rem; border-left: 3px solid var(--warning); margin-bottom: 0.5rem; background: #fffbeb; }
+
+/* Batch detail */
+.batch-detail h3 { font-size: 0.95rem; margin: 1rem 0 0.5rem; }
+.batch-detail table { margin-bottom: 1rem; }
+
+/* Reconcile summary */
+.reconcile-report { margin-top: 1rem; }
+.reconcile-report h3 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
+
+/* Button variants */
+.btn-secondary { background: var(--gray-600); color: white; }
+
+/* htmx indicator */
+.htmx-indicator { color: var(--gray-600); font-size: 0.875rem; margin-left: 0.5rem; }
+.htmx-request .htmx-indicator { display: inline; }
+.htmx-indicator { display: none; }
