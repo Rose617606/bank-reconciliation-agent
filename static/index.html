@@ -21,7 +21,7 @@
   <!-- 银行流水上传 -->
   <div class="card">
     <h2>📥 上传银行流水</h2>
-    <form hx-post="/api/v1/import/upload"
+    <form hx-post="/api/v1/import/upload-graph"
           hx-target="#bank-result"
           hx-target-4xx="#bank-result"
           hx-target-5xx="#bank-result"
@@ -44,6 +44,53 @@
     </form>
     <div id="bank-result"></div>
   </div>
+
+  <script>
+  // Handle LangGraph HITL interrupt response from upload-graph
+  document.addEventListener('htmx:beforeSwap', function(evt) {
+    if (evt.detail.target.id !== 'bank-result') return;
+    try {
+      var data = JSON.parse(evt.detail.xhr.responseText);
+      if (data.status === 'interrupted') {
+        evt.preventDefault();
+        var html = '<div class="card" style="border:2px solid var(--warning)">' +
+          '<h2>🤔 LangGraph 中断 — 需要人工审核</h2>' +
+          '<p><strong>批次:</strong> ' + data.batch_id + '</p>' +
+          '<p><strong>审核类型:</strong> <span class="badge badge-needs_review">' + data.review_type + '</span></p>' +
+          '<p><strong>异常数:</strong> ' + data.error_count + ' / ' + data.total_rows + ' 条</p>' +
+          '<h3>异常明细</h3>' +
+          '<table><thead><tr><th>行号</th><th>类型</th><th>列</th><th>说明</th></tr></thead><tbody>';
+        (data.errors || []).forEach(function(e) {
+          html += '<tr><td>' + e.row_number + '</td><td>' + e.error_type +
+            '</td><td>' + (e.column_name || '-') + '</td><td>' + e.error_message + '</td></tr>';
+        });
+        html += '</tbody></table>' +
+          '<div style="margin-top:1rem;display:flex;gap:0.5rem">' +
+          '<button class="btn btn-success" onclick="submitReview(\'' + data.batch_id + '\', \'accept\')">✅ 接受并继续</button>' +
+          '<button class="btn btn-danger" onclick="submitReview(\'' + data.batch_id + '\', \'reject\')">❌ 拒绝</button>' +
+          '</div>' +
+          '<div id="review-status" style="margin-top:0.5rem"></div>' +
+          '</div>';
+        document.getElementById('bank-result').innerHTML = html;
+      }
+    } catch(e) {}
+  });
+
+  function submitReview(batchId, action) {
+    var formData = new FormData();
+    formData.append('action', action);
+    fetch('/api/v1/import/batches/' + batchId + '/review', {method: 'POST', body: formData})
+      .then(r => r.json())
+      .then(d => {
+        document.getElementById('review-status').innerHTML =
+          '<p style="color:var(--success);font-weight:600">✅ ' + d.message + '</p>';
+        // Reload batch table after 1s
+        setTimeout(function() {
+          htmx.ajax('GET', '/api/v1/import/batches-table', {target: '#batch-table'});
+        }, 1000);
+      });
+  }
+  </script>
 
   <!-- 总账上传 -->
   <div class="card">
