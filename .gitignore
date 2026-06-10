@@ -29,3 +29,10 @@ vendor/
 
 # Alembic
 versions/*.pyc
+
+# Upload artifacts
+uploads/
+
+# Screenshots
+*.png
+*.jpg
