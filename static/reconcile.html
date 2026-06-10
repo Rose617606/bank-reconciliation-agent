@@ -22,8 +22,14 @@
 .summary-item .num { display: block; font-size: 1.5rem; font-weight: 700; }
 .summary-item .label { display: block; font-size: 0.7rem; color: var(--gray-600); margin-top: 0.25rem; }
 .review-panel { margin-top: 1.5rem; padding: 1rem; background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; }
-.review-item { padding: 0.75rem; margin: 0.5rem 0; background: white; border-radius: 6px; border: 1px solid var(--gray-300); }
-.review-item .actions { margin-top: 0.5rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.review-section { margin: 1rem 0; padding: 0.5rem; background: white; border-radius: 6px; border: 1px solid var(--gray-200); }
+.review-section h4 { margin: 0 0 0.5rem 0; padding-bottom: 0.25rem; border-bottom: 1px solid var(--gray-200); display: flex; align-items: center; gap: 0.5rem; }
+.review-item { padding: 0.75rem; margin: 0.5rem 0; background: var(--gray-50); border-radius: 6px; border: 1px solid var(--gray-300); }
+.review-item.unmatched { background: #fff8e1; border-left: 3px solid var(--warning); }
+.review-item.rejected { background: #ffe8e8; border-left: 3px solid var(--danger); }
+.review-item .actions { margin-top: 0.5rem; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.review-item-header { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-size: 0.85rem; }
+.review-item-title { font-size: 0.8rem; word-break: break-all; }
 table { font-size: 0.85rem; }
 </style>
 </head>
@@ -42,7 +48,7 @@ table { font-size: 0.85rem; }
   <div class="card">
     <h2>🔍 运行对账</h2>
     <p style="color:var(--gray-600);font-size:0.85rem">
-      匹配所有银行流水 vs 总账分录，4-pass cascade + 人工确认
+      匹配所有银行流水 vs 总账分录，2-pass 匹配 + 人工审核
     </p>
     <div class="form-group">
       <label>起始日期 (可选)</label>
@@ -128,36 +134,124 @@ function showReviewPanel(data) {
   const summary = data.summary || {};
   const items = data.review_items || [];
 
+  // Group items by type
+  const matchedItems = items.filter(i => i.type === 'matched');
+  const unmatchedBank = items.filter(i => i.type === 'unmatched_bank');
+  const unmatchedLedger = items.filter(i => i.type === 'unmatched_ledger');
+  const rejectedItems = items.filter(i => i.type === 'rejected');
+
   let html = `<div class="card review-panel">`;
-  html += `<h3>⚠️ 需要人工审核 — 对账未匹配项</h3>`;
-  html += `<p style="font-size:0.85rem;color:var(--gray-600)">`;
-  html += `已匹配 ${summary.matched_count || 0} 笔 | `;
-  html += `仅银行有 ${summary.unmatched_bank_count || 0} 笔 | `;
-  html += `仅总账有 ${summary.unmatched_ledger_count || 0} 笔 | `;
-  html += `拒绝 ${summary.rejected_count || 0} 笔`;
-  html += `</p>`;
+  html += `<h3>🔍 对账审核 — 共 ${items.length} 项</h3>`;
+  html += `<div class="summary-grid">`;
+  html += `<div class="summary-item"><span class="num" style="color:var(--success)">${summary.matched_count || 0}</span><span class="label">自动匹配</span></div>`;
+  html += `<div class="summary-item"><span class="num" style="color:var(--danger)">${summary.unmatched_bank_count || 0}</span><span class="label">仅银行有</span></div>`;
+  html += `<div class="summary-item"><span class="num" style="color:var(--danger)">${summary.unmatched_ledger_count || 0}</span><span class="label">仅总账有</span></div>`;
+  html += `<div class="summary-item"><span class="num" style="color:var(--warning)">${summary.rejected_count || 0}</span><span class="label">被拒绝</span></div>`;
+  html += `</div>`;
 
-  html += `<div id="review-items">`;
+  // ── Section 1: Auto-matched ──
+  html += `<div class="review-section">`;
+  html += `<h4>✅ 自动匹配 (${matchedItems.length} 笔)`;
+  if (matchedItems.length > 0) {
+    html += ` <button class="btn btn-sm btn-primary" onclick="decideAllMatches()">✓ 全量通过</button>`;
+  }
+  html += `</h4>`;
 
-  items.forEach(function(item, i) {
-    const isBank = item.type === 'unmatched_bank';
-    const icon = isBank ? '🏦' : '📒';
-    const label = isBank ? '仅银行有' : '仅总账有';
-    html += `<div class="review-item" id="review-item-${i}">`;
-    html += `<strong>${icon} ${label}</strong> | `;
-    html += `<span>日期: ${item.date} | 金额: ${item.amount} | ${item.summary || item.counterparty || ''}</span>`;
-    html += `<br><small style="color:var(--warning)">系统推测: ${item.reason || '未知'}</small>`;
+  matchedItems.forEach(function(item, i) {
+    const idx = items.indexOf(item);
+    const elId = `review-item-${idx}`;
+    html += `<div class="review-item" id="${elId}">`;
+    html += `<div class="review-item-header">`;
+    html += `<span class="badge badge-${item.pass_label === 'Pass 1' ? 'completed' : 'needs_review'}">${item.pass_label}</span>`;
+    html += `<span class="review-item-title">`;
+    html += `🏦 ${item.bank_serial_no ? item.bank_serial_no.substring(0,16) : '-'} | ${item.bank_date} | ${item.bank_amount}`;
+    html += `  ⇄  `;
+    html += `📒 ${item.ledger_voucher_no || '-'} | ${item.ledger_date} | ${item.ledger_amount}`;
+    html += `</span>`;
+    html += `<span style="font-size:0.75rem;color:var(--gray-600)">置信度 ${(item.confidence*100).toFixed(0)}% | 金额差 ${item.amount_diff} | 日期差 ${item.date_diff_days}天</span>`;
+    html += `</div>`;
     html += `<div class="actions">`;
-    if (isBank) {
-      html += `<button class="btn btn-sm" onclick="decideItem(${i}, 'mark_bank_only', '${item.tx_id}')">✓ 确认仅银行有</button>`;
-    } else {
-      html += `<button class="btn btn-sm" onclick="decideItem(${i}, 'mark_ledger_only', '${item.tx_id}')">✓ 确认仅总账有</button>`;
-    }
-    html += `<button class="btn btn-sm btn-secondary" onclick="decideItem(${i}, 'ignore', '${item.tx_id}')">✕ 忽略此项</button>`;
+    html += `<button class="btn btn-sm btn-secondary" onclick="decideItem(${idx}, 'unmatch', '${item.tx_id}', {ledger_tx_id:'${item.ledger_tx_id||''}'})">↩ 驳回匹配</button>`;
     html += `</div></div>`;
   });
-
   html += `</div>`;
+
+  // ── Section 2: Unmatched bank ──
+  html += `<div class="review-section">`;
+  html += `<h4>🏦 仅银行有 (${unmatchedBank.length} 笔)</h4>`;
+  unmatchedBank.forEach(function(item) {
+    const idx = items.indexOf(item);
+    const elId = `review-item-${idx}`;
+    const candidates = item.ledger_candidates || [];
+    html += `<div class="review-item unmatched" id="${elId}">`;
+    html += `<div class="review-item-header">`;
+    html += `<strong>${item.serial_no ? item.serial_no.substring(0,20) : item.tx_id.substring(0,8)}</strong>`;
+    html += ` | ${item.date} | ${item.amount} | ${item.summary || item.counterparty || '-'}`;
+    html += `</div>`;
+    html += `<small style="color:var(--warning)">系统推测: ${item.reason || '未知'}</small>`;
+    html += `<div class="actions">`;
+    html += `<button class="btn btn-sm" onclick="decideItem(${idx}, 'mark_bank_only', '${item.tx_id}')">✓ 确认仅银行有</button>`;
+    if (candidates.length > 0) {
+      html += `<select id="link-ledger-${idx}" style="font-size:0.8rem;padding:2px 4px;">`;
+      html += `<option value="">关联到总账...</option>`;
+      candidates.forEach(function(c) {
+        html += `<option value="${c.tx_id}">${c.voucher_no||c.tx_id.substring(0,8)} | ${c.date} | ${c.amount} | ${c.summary||''}</option>`;
+      });
+      html += `</select>`;
+      html += `<button class="btn btn-sm btn-secondary" onclick="decideItem(${idx}, 'link_to_ledger', '${item.tx_id}', {linked_ledger_id: document.getElementById('link-ledger-${idx}').value})">🔗 关联</button>`;
+    }
+    html += `<button class="btn btn-sm btn-danger" onclick="decideItem(${idx}, 'ignore', '${item.tx_id}')">✕ 忽略</button>`;
+    html += `</div></div>`;
+  });
+  html += `</div>`;
+
+  // ── Section 3: Unmatched ledger ──
+  html += `<div class="review-section">`;
+  html += `<h4>📒 仅总账有 (${unmatchedLedger.length} 笔)</h4>`;
+  unmatchedLedger.forEach(function(item) {
+    const idx = items.indexOf(item);
+    const elId = `review-item-${idx}`;
+    const candidates = item.bank_candidates || [];
+    html += `<div class="review-item unmatched" id="${elId}">`;
+    html += `<div class="review-item-header">`;
+    html += `<strong>${item.voucher_no || item.tx_id.substring(0,8)}</strong>`;
+    html += ` | ${item.date} | ${item.amount} | ${item.summary || item.counterparty || '-'}`;
+    html += `</div>`;
+    html += `<small style="color:var(--warning)">系统推测: ${item.reason || '未知'}</small>`;
+    html += `<div class="actions">`;
+    html += `<button class="btn btn-sm" onclick="decideItem(${idx}, 'mark_ledger_only', '${item.tx_id}')">✓ 确认仅总账有</button>`;
+    if (candidates.length > 0) {
+      html += `<select id="link-bank-${idx}" style="font-size:0.8rem;padding:2px 4px;">`;
+      html += `<option value="">关联到银行流水...</option>`;
+      candidates.forEach(function(c) {
+        html += `<option value="${c.tx_id}">${c.serial_no||c.tx_id.substring(0,8)} | ${c.date} | ${c.amount} | ${c.summary||''}</option>`;
+      });
+      html += `</select>`;
+      html += `<button class="btn btn-sm btn-secondary" onclick="decideItem(${idx}, 'link_to_bank', '${item.tx_id}', {linked_bank_id: document.getElementById('link-bank-${idx}').value})">🔗 关联</button>`;
+    }
+    html += `<button class="btn btn-sm btn-danger" onclick="decideItem(${idx}, 'ignore', '${item.tx_id}')">✕ 忽略</button>`;
+    html += `</div></div>`;
+  });
+  html += `</div>`;
+
+  // ── Section 4: Rejected ──
+  if (rejectedItems.length > 0) {
+    html += `<div class="review-section">`;
+    html += `<h4>🚫 被拒绝项 (${rejectedItems.length} 条)</h4>`;
+    rejectedItems.forEach(function(item) {
+      const idx = items.indexOf(item);
+      const elId = `review-item-${idx}`;
+      html += `<div class="review-item rejected" id="${elId}">`;
+      html += `<strong>${item.serial_no || item.tx_id}</strong>`;
+      html += `<br><small style="color:var(--danger)">拒绝原因: ${item.reject_reason || '未知'}</small>`;
+      html += `<div class="actions">`;
+      html += `<button class="btn btn-sm btn-secondary" onclick="decideItem(${idx}, 'reopen_rejected', '${item.tx_id}')">↩ 放回未匹配池</button>`;
+      html += `<button class="btn btn-sm" onclick="decideItem(${idx}, 'keep_rejected', '${item.tx_id}')">✓ 保持拒绝</button>`;
+      html += `</div></div>`;
+    });
+    html += `</div>`;
+  }
+
   html += `<div style="margin-top:1rem">`;
   html += `<button class="btn btn-primary" onclick="submitReview()">✅ 提交审核决定</button>`;
   html += `<span id="review-spinner" class="htmx-indicator" style="display:none">⏳ 提交中...</span>`;
@@ -165,30 +259,75 @@ function showReviewPanel(data) {
 
   panel.innerHTML = html;
   panel.style.display = 'block';
-
-  // Scroll to review panel
   panel.scrollIntoView({ behavior: 'smooth' });
 }
 
 // Track decisions
 const decisions = {};
 
-function decideItem(index, action, txId) {
-  decisions[index] = { action: action, tx_id: txId, index: index };
+function decideAllMatches() {
+  // Mark all matched items as approved with a single decision
+  // Clear individual decisions for matched items
+  Object.keys(decisions).forEach(function(k) {
+    if (decisions[k].action === 'keep_match' || decisions[k].action === 'unmatch') {
+      delete decisions[k];
+    }
+  });
+  decisions['_approve_all'] = { action: 'approve_all_matches', tx_id: '_all' };
+  // Dim all matched items
+  document.querySelectorAll('.review-section:first-of-type .review-item').forEach(function(el) {
+    el.style.opacity = '0.5';
+    el.style.borderLeft = '3px solid var(--success)';
+  });
+}
+
+function decideItem(index, action, txId, extra) {
+  // If user explicitly acts on individual matched items, remove approve_all
+  if (decisions['_approve_all'] && (action === 'unmatch')) {
+    delete decisions['_approve_all'];
+  }
+  decisions[index] = Object.assign({ action: action, tx_id: txId, index: index }, extra || {});
   const el = document.getElementById('review-item-' + index);
   if (el) {
     el.style.opacity = '0.5';
     el.style.borderLeft = '3px solid var(--success)';
-    const label = action === 'ignore' ? '已忽略' : (action.includes('bank') ? '已确认: 仅银行有' : '已确认: 仅总账有');
-    el.querySelector('.actions').innerHTML = `<small style="color:var(--success)">✓ ${label}</small>`;
+    var labelMap = {
+      'keep_match': '已确认',
+      'unmatch': '已驳回',
+      'mark_bank_only': '已确认: 仅银行有',
+      'mark_ledger_only': '已确认: 仅总账有',
+      'link_to_ledger': '已关联到总账',
+      'link_to_bank': '已关联到银行',
+      'ignore': '已忽略',
+      'reopen_rejected': '已放回未匹配池',
+      'keep_rejected': '已保持拒绝'
+    };
+    var label = labelMap[action] || '已处理';
+    var actionsEl = el.querySelector('.actions');
+    if (actionsEl) {
+      actionsEl.innerHTML = '<small style="color:var(--success)">✓ ' + label + '</small>';
+    }
   }
 }
 
 async function submitReview() {
   const decidedList = Object.values(decisions);
   if (decidedList.length === 0) {
-    alert('请至少对一项做出决定');
+    alert('请至少对一项做出决定（可点击"全量通过"批量确认匹配项）');
     return;
+  }
+
+  // Validate link actions have a target selected
+  for (var i = 0; i < decidedList.length; i++) {
+    var d = decidedList[i];
+    if (d.action === 'link_to_ledger' && (!d.linked_ledger_id || d.linked_ledger_id === '')) {
+      alert('请选择关联的目标总账分录');
+      return;
+    }
+    if (d.action === 'link_to_bank' && (!d.linked_bank_id || d.linked_bank_id === '')) {
+      alert('请选择关联的目标银行流水');
+      return;
+    }
   }
 
   document.getElementById('review-spinner').style.display = 'inline';
@@ -207,6 +346,7 @@ async function submitReview() {
 
     if (data.status === 'completed') {
       document.getElementById('review-panel').style.display = 'none';
+      document.getElementById('reconcile-result').innerHTML = '';
       renderCompletedResults(data);
     } else if (data.error) {
       alert('提交失败: ' + data.error);

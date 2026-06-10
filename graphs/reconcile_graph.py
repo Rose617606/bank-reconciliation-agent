@@ -77,6 +77,17 @@ class ReconcileState:
     review_decisions: list[dict[str, Any]] = field(default_factory=list)
     review_completed: bool = False
 
+    # Status tracking IDs (for DB persistence after review)
+    approved_match_ids: list[str] = field(default_factory=list)
+    confirmed_bank_only_ids: list[str] = field(default_factory=list)
+    confirmed_ledger_only_ids: list[str] = field(default_factory=list)
+    ignored_bank_ids: list[str] = field(default_factory=list)
+    ignored_ledger_ids: list[str] = field(default_factory=list)
+    kept_rejected_ids: list[str] = field(default_factory=list)
+
+    # Manual count
+    manual_count: int = 0
+
     # Errors
     errors: list[str] = field(default_factory=list)
     error: str = ""
@@ -192,20 +203,39 @@ def node_run_matching(state: ReconcileState) -> dict[str, Any]:
 
 
 def node_check_needs_review(state: ReconcileState) -> dict[str, Any]:
-    """Determine if human review is needed.
+    """Always require human review — all 4 categories are presented for decision.
 
-    Returns state update AND sets the next node via 'route' key.
+    Categories:
+      1. matched      — auto-matched by Pass 1/2, human can approve-all or unmatch individual
+      2. unmatched_bank — human can confirm / link_to_ledger / ignore
+      3. unmatched_ledger — human can confirm / link_to_bank / ignore
+      4. rejected     — human can reopen (back to unmatched pool) or keep_rejected
     """
-    has_unmatched = bool(state.unmatched_bank) or bool(state.unmatched_ledger)
-    has_rejected = bool(state.rejected)
-
-    if not has_unmatched and not has_rejected:
-        state.needs_human_review = False
-        return {"needs_human_review": False}
-
-    # Build review items for human
     review_items: list[dict[str, Any]] = []
 
+    # ── 1. Matched items (Pass 1 + Pass 2) ──
+    for m in state.matched:
+        review_items.append({
+            "type": "matched",
+            "tx_id": m["bank_tx_id"],
+            "ledger_tx_id": m.get("ledger_tx_id", ""),
+            "pass_label": m.get("pass_label", ""),
+            "match_type": m.get("match_type", ""),
+            "confidence": m.get("confidence", 0),
+            "bank_serial_no": m.get("bank_serial_no", ""),
+            "bank_date": m.get("bank_date", ""),
+            "bank_amount": m.get("bank_amount", ""),
+            "bank_summary": m.get("bank_summary", ""),
+            "ledger_voucher_no": m.get("ledger_voucher_no", ""),
+            "ledger_date": m.get("ledger_date", ""),
+            "ledger_amount": m.get("ledger_amount", ""),
+            "ledger_summary": m.get("ledger_summary", ""),
+            "amount_diff": m.get("amount_diff", "0"),
+            "date_diff_days": m.get("date_diff_days", 0),
+            "action_options": ["keep_match", "unmatch"],
+        })
+
+    # ── 2. Unmatched bank ──
     for item in state.unmatched_bank:
         review_items.append({
             "type": "unmatched_bank",
@@ -218,8 +248,21 @@ def node_check_needs_review(state: ReconcileState) -> dict[str, Any]:
             "bank_name": item.get("bank_name", ""),
             "reason": item.get("reason", ""),
             "action_options": ["mark_bank_only", "link_to_ledger", "ignore"],
+            # ledger candidates for linking
+            "ledger_candidates": [
+                {
+                    "tx_id": le["tx_id"],
+                    "voucher_no": le.get("voucher_no", ""),
+                    "date": le.get("posting_date", ""),
+                    "amount": le.get("amount", ""),
+                    "summary": le.get("summary", ""),
+                    "counterparty": le.get("counterparty", ""),
+                }
+                for le in state.unmatched_ledger
+            ],
         })
 
+    # ── 3. Unmatched ledger ──
     for item in state.unmatched_ledger:
         review_items.append({
             "type": "unmatched_ledger",
@@ -231,10 +274,38 @@ def node_check_needs_review(state: ReconcileState) -> dict[str, Any]:
             "counterparty": item.get("counterparty", ""),
             "reason": item.get("reason", ""),
             "action_options": ["mark_ledger_only", "link_to_bank", "ignore"],
+            # bank candidates for linking
+            "bank_candidates": [
+                {
+                    "tx_id": bt["tx_id"],
+                    "serial_no": bt.get("serial_no", ""),
+                    "date": bt.get("transaction_date", ""),
+                    "amount": bt.get("amount", ""),
+                    "summary": bt.get("summary", ""),
+                    "counterparty": bt.get("counterparty", ""),
+                }
+                for bt in state.unmatched_bank
+            ],
+        })
+
+    # ── 4. Rejected items ──
+    for r in state.rejected:
+        review_items.append({
+            "type": "rejected",
+            "tx_id": r["tx_id"],
+            "serial_no": r.get("serial_no", ""),
+            "reject_reason": r.get("reject_reason", ""),
+            "action_options": ["keep_rejected", "reopen_rejected"],
         })
 
     state.needs_human_review = True
     state.review_items = review_items
+
+    logger.info(
+        "Review items built: matched=%d, unmatched_bank=%d, unmatched_ledger=%d, rejected=%d",
+        len(state.matched), len(state.unmatched_bank),
+        len(state.unmatched_ledger), len(state.rejected),
+    )
 
     return {
         "needs_human_review": True,
@@ -254,15 +325,17 @@ def node_interrupt_review(state: ReconcileState) -> dict[str, Any]:
 
     # interrupt() returns the value passed in Command(resume=...)
     decision: list[dict[str, Any]] = interrupt({
-        "message": "请审核对账未匹配项",
+        "message": "请审核对账结果（匹配项、未匹配项、重复项）",
         "review_items": state.review_items,
         "summary": {
             "matched_count": len(state.matched),
+            "pass1_count": state.pass1_count,
+            "pass2_count": state.pass2_count,
             "unmatched_bank_count": len(state.unmatched_bank),
             "unmatched_ledger_count": len(state.unmatched_ledger),
             "rejected_count": len(state.rejected),
-            "pass1_count": state.pass1_count,
-            "pass2_count": state.pass2_count,
+            "total_bank": len(state.bank_transactions),
+            "total_ledger": len(state.ledger_entries),
         },
     })
 
@@ -277,25 +350,71 @@ def node_interrupt_review(state: ReconcileState) -> dict[str, Any]:
 
 
 def node_apply_decisions(state: ReconcileState) -> dict[str, Any]:
-    """Apply human review decisions to the matched/unmatched lists."""
+    """Apply human review decisions across all 4 categories.
+
+    Categories & actions:
+      matched:      keep_match (default), unmatch → back to unmatched pool
+      unmatched_bank: mark_bank_only, link_to_ledger, ignore
+      unmatched_ledger: mark_ledger_only, link_to_bank, ignore
+      rejected:     keep_rejected, reopen_rejected → back to unmatched pool
+
+    Special:
+      approve_all_matches: all matched items pass without individual review
+    """
     decisions = state.review_decisions
 
-    linked_matches: list[dict[str, Any]] = []
-    confirmed_unmatched_bank: list[dict[str, Any]] = []
-    confirmed_unmatched_ledger: list[dict[str, Any]] = []
+    # ── Check for "approve_all_matches" ──
+    approve_all = any(d.get("action") == "approve_all_matches" for d in decisions)
 
-    # Index existing data for quick lookup
-    bank_index = {item["tx_id"]: item for item in state.unmatched_bank}
-    ledger_index = {item["tx_id"]: item for item in state.unmatched_ledger}
+    # ── Build indexes ──
+    matched_index: dict[str, dict[str, Any]] = {m["bank_tx_id"]: m for m in state.matched}
+    bank_index: dict[str, dict[str, Any]] = {item["tx_id"]: item for item in state.unmatched_bank}
+    ledger_index: dict[str, dict[str, Any]] = {item["tx_id"]: item for item in state.unmatched_ledger}
+    rejected_index: dict[str, dict[str, Any]] = {r["tx_id"]: r for r in state.rejected}
+
+    # ── Track human-linked matches and status changes ──
+    linked_matches: list[dict[str, Any]] = []
+    confirmed_bank_only_ids: set[str] = set()
+    confirmed_ledger_only_ids: set[str] = set()
+    ignored_bank_ids: set[str] = set()
+    ignored_ledger_ids: set[str] = set()
+    kept_rejected_ids: set[str] = set()
 
     for d in decisions:
         action = d.get("action", "")
         tx_id = d.get("tx_id", "")
 
-        if action == "link_to_ledger":
-            # Human linked a bank-only item to a specific ledger entry
+        if action == "approve_all_matches":
+            continue  # handled above
+
+        elif action == "unmatch":
+            # Break a matched pair → bank side goes to unmatched_bank, ledger side to unmatched_ledger
+            matched_item = matched_index.pop(tx_id, None)
+            if matched_item:
+                bank_index[tx_id] = {
+                    "tx_id": tx_id,
+                    "serial_no": matched_item.get("bank_serial_no", ""),
+                    "transaction_date": matched_item.get("bank_date", ""),
+                    "amount": matched_item.get("bank_amount", ""),
+                    "summary": matched_item.get("bank_summary", ""),
+                    "counterparty": matched_item.get("bank_counterparty", ""),
+                    "bank_name": "",
+                    "reason": "人工驳回自动匹配",
+                }
+                ledger_tx_id = matched_item.get("ledger_tx_id", "")
+                if ledger_tx_id:
+                    ledger_index[ledger_tx_id] = {
+                        "tx_id": ledger_tx_id,
+                        "voucher_no": matched_item.get("ledger_voucher_no", ""),
+                        "posting_date": matched_item.get("ledger_date", ""),
+                        "amount": matched_item.get("ledger_amount", ""),
+                        "summary": matched_item.get("ledger_summary", ""),
+                        "counterparty": matched_item.get("ledger_counterparty", ""),
+                        "reason": "人工驳回自动匹配",
+                    }
+
+        elif action == "link_to_ledger":
             linked_ledger_id = d.get("linked_ledger_tx_id", "")
-            # Find the ledger entry from unmatched_ledger
             ledger_item = ledger_index.pop(linked_ledger_id, None)
             bank_item = bank_index.pop(tx_id, None)
             if bank_item and ledger_item:
@@ -305,9 +424,11 @@ def node_apply_decisions(state: ReconcileState) -> dict[str, Any]:
                     "bank_summary": bank_item.get("summary", ""),
                     "bank_date": bank_item.get("transaction_date", ""),
                     "bank_amount": bank_item.get("amount", ""),
+                    "bank_serial_no": bank_item.get("serial_no", ""),
                     "ledger_summary": ledger_item.get("summary", ""),
                     "ledger_date": ledger_item.get("posting_date", ""),
                     "ledger_amount": ledger_item.get("amount", ""),
+                    "ledger_voucher_no": ledger_item.get("voucher_no", ""),
                     "confidence": 1.0,
                     "match_type": "manual",
                     "match_rule": "human_linked",
@@ -315,8 +436,8 @@ def node_apply_decisions(state: ReconcileState) -> dict[str, Any]:
                     "amount_diff": "0",
                     "date_diff_days": 0,
                 })
+
         elif action == "link_to_bank":
-            # Human linked a ledger-only item to a specific bank transaction
             linked_bank_id = d.get("linked_bank_tx_id", "")
             bank_item = bank_index.pop(linked_bank_id, None)
             ledger_item = ledger_index.pop(tx_id, None)
@@ -327,9 +448,11 @@ def node_apply_decisions(state: ReconcileState) -> dict[str, Any]:
                     "bank_summary": bank_item.get("summary", ""),
                     "bank_date": bank_item.get("transaction_date", ""),
                     "bank_amount": bank_item.get("amount", ""),
+                    "bank_serial_no": bank_item.get("serial_no", ""),
                     "ledger_summary": ledger_item.get("summary", ""),
                     "ledger_date": ledger_item.get("posting_date", ""),
                     "ledger_amount": ledger_item.get("amount", ""),
+                    "ledger_voucher_no": ledger_item.get("voucher_no", ""),
                     "confidence": 1.0,
                     "match_type": "manual",
                     "match_rule": "human_linked",
@@ -337,25 +460,88 @@ def node_apply_decisions(state: ReconcileState) -> dict[str, Any]:
                     "amount_diff": "0",
                     "date_diff_days": 0,
                 })
-        elif action == "mark_bank_only":
-            # User confirms this is genuinely bank-only
-            pass  # Item stays in unmatched_bank (already there)
-        elif action == "mark_ledger_only":
-            # User confirms this is genuinely ledger-only
-            pass  # Item stays in unmatched_ledger
-        elif action == "ignore":
-            # Remove from consideration
-            bank_index.pop(tx_id, None)
-            ledger_index.pop(tx_id, None)
 
-    # Add human-linked matches to the matched list
-    all_matched = list(state.matched) + linked_matches
+        elif action == "mark_bank_only":
+            confirmed_bank_only_ids.add(tx_id)
+
+        elif action == "mark_ledger_only":
+            confirmed_ledger_only_ids.add(tx_id)
+
+        elif action == "ignore":
+            # Remove from both indexes
+            if tx_id in bank_index:
+                ignored_bank_ids.add(tx_id)
+                bank_index.pop(tx_id, None)
+            if tx_id in ledger_index:
+                ignored_ledger_ids.add(tx_id)
+                ledger_index.pop(tx_id, None)
+
+        elif action == "reopen_rejected":
+            # Move from rejected back to unmatched pool (bank side)
+            rejected_item = rejected_index.pop(tx_id, None)
+            if rejected_item:
+                bank_index[tx_id] = {
+                    "tx_id": tx_id,
+                    "serial_no": rejected_item.get("serial_no", ""),
+                    "transaction_date": "",
+                    "amount": "",
+                    "summary": "",
+                    "counterparty": "",
+                    "bank_name": "",
+                    "reason": "人工从重复拒绝中恢复",
+                }
+
+        elif action == "keep_rejected":
+            kept_rejected_ids.add(tx_id)
+
+    # ── Apply approve_all: remove matched items from index (keep as-is) ──
+    if approve_all:
+        # All matched items stay — no unmatch actions needed for those not explicitly unmatched
+        pass
+
+    # ── Build final matched list ──
+    all_matched = list(matched_index.values()) + linked_matches
+
+    # ── Annotate unmatched items with their final status ──
+    final_unmatched_bank = []
+    for item in bank_index.values():
+        tid = item["tx_id"]
+        if tid in confirmed_bank_only_ids:
+            item["final_status"] = "confirmed_bank_only"
+        item.setdefault("reason", item.get("reason", ""))
+        final_unmatched_bank.append(item)
+
+    final_unmatched_ledger = []
+    for item in ledger_index.values():
+        tid = item["tx_id"]
+        if tid in confirmed_ledger_only_ids:
+            item["final_status"] = "confirmed_ledger_only"
+        item.setdefault("reason", item.get("reason", ""))
+        final_unmatched_ledger.append(item)
+
+    final_rejected = list(rejected_index.values())
+
+    logger.info(
+        "Decisions applied: matched=%d (manual=%d), unmatched_bank=%d, "
+        "unmatched_ledger=%d, rejected=%d, ignored_bank=%d, ignored_ledger=%d",
+        len(all_matched), len(linked_matches),
+        len(final_unmatched_bank), len(final_unmatched_ledger),
+        len(final_rejected), len(ignored_bank_ids), len(ignored_ledger_ids),
+    )
 
     return {
         "matched": all_matched,
-        "unmatched_bank": list(bank_index.values()),
-        "unmatched_ledger": list(ledger_index.values()),
+        "unmatched_bank": final_unmatched_bank,
+        "unmatched_ledger": final_unmatched_ledger,
+        "rejected": final_rejected,
         "manual_count": len(linked_matches),
+        # Status tracking for DB persistence
+        "approved_match_ids": list(matched_index.keys()),
+        "confirmed_bank_only_ids": list(confirmed_bank_only_ids),
+        "confirmed_ledger_only_ids": list(confirmed_ledger_only_ids),
+        "ignored_bank_ids": list(ignored_bank_ids),
+        "ignored_ledger_ids": list(ignored_ledger_ids),
+        "reopened_ids": [],  # populated below if needed
     }
 
 

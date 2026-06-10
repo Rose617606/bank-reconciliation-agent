@@ -17,6 +17,11 @@ class MatchStatus(str, enum.Enum):
     matched = "matched"
     unmatched = "unmatched"
     partial = "partial"
+    pending_investigation = "pending_investigation"  # 未匹配池，待下期再匹配
+    confirmed_bank_only = "confirmed_bank_only"       # 人工确认仅银行有
+    confirmed_ledger_only = "confirmed_ledger_only"   # 人工确认仅总账有
+    ignored = "ignored"                               # 人工忽略
+    rejected_duplicate = "rejected_duplicate"         # 系统判定重复
 
 
 class BankTransaction(Base):

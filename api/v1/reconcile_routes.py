@@ -225,6 +225,15 @@ async def run_reconciliation_graph(
         "unmatched_ledger": unmatched_ledger,
         "rejected": rejected,
         "match_rate": round(len(matched) / len(bank_dicts), 4) if bank_dicts else 0,
+        # Status tracking for DB persistence
+        "status_ids": {
+            "approved_match": sv.get("approved_match_ids", []),
+            "confirmed_bank_only": sv.get("confirmed_bank_only_ids", []),
+            "confirmed_ledger_only": sv.get("confirmed_ledger_only_ids", []),
+            "ignored_bank": sv.get("ignored_bank_ids", []),
+            "ignored_ledger": sv.get("ignored_ledger_ids", []),
+            "kept_rejected": sv.get("kept_rejected_ids", []),
+        },
     }
 
 
@@ -305,6 +314,14 @@ async def submit_review_decisions(
         "unmatched_ledger": unmatched_ledger,
         "rejected": sv.get("rejected", []),
         "message": "人工审核完成，对账已确认",
+        "status_ids": {
+            "approved_match": sv.get("approved_match_ids", []),
+            "confirmed_bank_only": sv.get("confirmed_bank_only_ids", []),
+            "confirmed_ledger_only": sv.get("confirmed_ledger_only_ids", []),
+            "ignored_bank": sv.get("ignored_bank_ids", []),
+            "ignored_ledger": sv.get("ignored_ledger_ids", []),
+            "kept_rejected": sv.get("kept_rejected_ids", []),
+        },
     }
 
 

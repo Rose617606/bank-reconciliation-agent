@@ -4,11 +4,12 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, Numeric, String, func
+from sqlalchemy import Date, DateTime, Enum, Numeric, String, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
+from models.bank_transaction import MatchStatus
 
 
 class GeneralLedgerEntry(Base):
@@ -31,5 +32,8 @@ class GeneralLedgerEntry(Base):
         Numeric(18, 2), default=Decimal("0"), comment="贷方金额"
     )
     counterparty: Mapped[str | None] = mapped_column(String(256), nullable=True, comment="对方单位")
+    match_status: Mapped[MatchStatus] = mapped_column(
+        Enum(MatchStatus), default=MatchStatus.pending, nullable=False, comment="对账状态"
+    )
     raw_row: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, comment="原始导入行数据")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
