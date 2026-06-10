@@ -32,6 +32,9 @@ dev = [
 asyncio_mode = "auto"
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+markers = [
+    "llm: tests that call the real LLM API (needs LLM_API_KEY in .env)",
+]
 
 [tool.setuptools.packages.find]
 include = ["models*", "services*", "api*", "schemas*", "graphs*", "llm*"]

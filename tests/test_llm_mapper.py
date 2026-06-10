@@ -1,6 +1,8 @@
-"""Tests for LLM column mapper — JSON parsing and review threshold."""
+"""Tests for LLM column mapper — JSON parsing, review threshold, and real API calls."""
 
-from llm.column_mapper import _parse_llm_response, needs_human_review
+import pytest
+
+from llm.column_mapper import _parse_llm_response, infer_column_mapping, needs_human_review
 
 
 class TestParseLLMResponse:
@@ -58,3 +60,134 @@ class TestHumanReviewThreshold:
         }
         assert needs_human_review(confidence, 0.8) is True   # 0.7 < 0.8
         assert needs_human_review(confidence, 0.6) is False  # all > 0.6
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Real LLM API call tests  (marker: @pytest.mark.llm)
+# Skip with: pytest -m "not llm"
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+@pytest.mark.llm
+class TestInferColumnMappingReal:
+    """Tests that actually call the DeepSeek LLM API."""
+
+    @pytest.mark.asyncio
+    async def test_infer_from_cmb_csv(self):
+        """LLM correctly maps CMB CSV (Chinese headers, UTF-8)."""
+        from pathlib import Path
+
+        csv_path = Path(__file__).parent / "fixtures" / "banks" / "cmb_202505.csv"
+        result = await infer_column_mapping(str(csv_path), file_encoding="UTF-8")
+
+        mapping = result["mapping"]
+        confidence = result["confidence"]
+
+        # Must map the three required fields
+        assert "transaction_date" in mapping, f"Missing transaction_date in {mapping}"
+        # CMB uses single amount column + direction flag; accept amount or debit_amount
+        assert ("amount" in mapping or "debit_amount" in mapping
+                or "credit_amount" in mapping), \
+            f"Missing amount field in {mapping}"
+        assert "serial_no" in mapping, f"Missing serial_no in {mapping}"
+
+        # Each mapped field should have a confidence score
+        for field in ("transaction_date", "amount", "serial_no"):
+            assert confidence.get(field, 0) > 0, f"Confidence for {field} should be > 0"
+
+        # A well-structured CSV should yield high confidence
+        assert needs_human_review(confidence) is False, \
+            f"CMB CSV should NOT need human review, got confidence={confidence}"
+
+    @pytest.mark.asyncio
+    async def test_infer_from_boc_csv(self):
+        """LLM correctly maps BOC CSV (different Chinese headers from CMB)."""
+        from pathlib import Path
+
+        csv_path = Path(__file__).parent / "fixtures" / "banks" / "boc_202505.csv"
+        result = await infer_column_mapping(str(csv_path), file_encoding="UTF-8")
+
+        mapping = result["mapping"]
+
+        # BOC has 交易日期, 借方发生额/贷方发生额, 凭证号 (different names)
+        assert len(mapping) >= 3, f"Expected at least 3 mapped fields, got {len(mapping)}"
+        assert "transaction_date" in mapping, f"Missing transaction_date in {mapping}"
+        # BOC uses separate debit/credit columns — LLM should map at least one amount field
+        amount_fields = {"amount", "debit_amount", "credit_amount"}
+        assert amount_fields & set(mapping.keys()), \
+            f"Expected at least one of {amount_fields} in {mapping}"
+
+    @pytest.mark.asyncio
+    async def test_infer_unknown_format(self):
+        """LLM handles CSV with obscure column names (列A, 列B, ...)."""
+        from pathlib import Path
+
+        csv_path = Path(__file__).parent / "fixtures" / "unknown_format.csv"
+        result = await infer_column_mapping(str(csv_path), file_encoding="UTF-8")
+
+        mapping = result["mapping"]
+        confidence = result["confidence"]
+        raw = result["raw_response"]
+
+        # Should return a response (even if incomplete)
+        assert raw, "LLM should return a raw response string"
+        # For obscure headers, LLM might map some fields or none — either is valid
+        # But it should NOT hallucinate non-existent standard fields
+        for field in mapping:
+            assert field in {
+                "transaction_date", "posting_date", "serial_no", "summary",
+                "amount", "debit_amount", "credit_amount", "balance",
+                "counterparty", "counterparty_account", "bank_name",
+                "currency", "direction",
+            }, f"LLM hallucinated unknown field: {field}"
+
+        # Unknown format with low confidence on required fields should trigger review
+        if "amount" not in mapping or "transaction_date" not in mapping:
+            assert needs_human_review(confidence) is True, \
+                "Missing required fields should trigger human review"
+
+    @pytest.mark.asyncio
+    async def test_invalid_api_key(self):
+        """Invalid API key returns empty mapping without crashing."""
+        from pathlib import Path
+
+        csv_path = Path(__file__).parent / "fixtures" / "banks" / "cmb_202505.csv"
+        result = await infer_column_mapping(
+            str(csv_path),
+            file_encoding="UTF-8",
+            api_key="sk-invalid-key-that-does-not-exist",
+        )
+        # API call will fail with 401 — should return empty, not crash
+        assert result["mapping"] == {}
+        assert result["confidence"] == {}
+
+    @pytest.mark.asyncio
+    async def test_bad_base_url(self):
+        """Unreachable base URL returns empty mapping without crashing."""
+        from pathlib import Path
+
+        csv_path = Path(__file__).parent / "fixtures" / "banks" / "cmb_202505.csv"
+        result = await infer_column_mapping(
+            str(csv_path),
+            file_encoding="UTF-8",
+            base_url="https://localhost:19999",  # nothing listening
+        )
+        # Should return empty mapping on connection error, not raise
+        assert result["mapping"] == {}
+        assert result["confidence"] == {}
+
+
+class TestInferColumnMappingNoKey:
+    """Tests that do NOT need a real API key."""
+
+    @pytest.mark.asyncio
+    async def test_no_api_key_returns_empty(self):
+        """Returns empty mapping when no API key configured (and no override)."""
+        result = await infer_column_mapping(
+            "/nonexistent/path.csv",
+            file_encoding="UTF-8",
+            api_key="",  # explicitly no key
+        )
+        assert result["mapping"] == {}
+        assert result["confidence"] == {}
+        assert result["raw_response"] == ""
