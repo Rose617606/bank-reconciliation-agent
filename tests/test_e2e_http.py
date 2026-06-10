@@ -63,8 +63,8 @@ async def client(_database_url, _bank_config_id):
     async with factory() as seed_session:
         cfg = BankConfig(
             id=_bank_config_id,
-            bank_name="icbc",
-            display_name="中国工商银行",
+            bank_name="icbc_e2e",
+            display_name="中国工商银行(E2E测试)",
             encoding="GBK",
             skip_rows=0,
             header_row=0,

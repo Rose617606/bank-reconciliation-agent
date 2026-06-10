@@ -34,6 +34,7 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 markers = [
     "llm: tests that call the real LLM API (needs LLM_API_KEY in .env)",
+    "ui: browser-based UI tests with Playwright (needs server + DB)",
 ]
 
 [tool.setuptools.packages.find]
