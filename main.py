@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import RedirectResponse
 
 from config import settings
 from api.v1.bank_routes import router as bank_router
@@ -47,6 +48,11 @@ app.include_router(import_router)
 app.include_router(ledger_router)
 app.include_router(reconcile_router)
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
+
+@app.get("/")
+async def root():
+    return RedirectResponse(url="/static/index.html")
 
 
 @app.get("/health")
