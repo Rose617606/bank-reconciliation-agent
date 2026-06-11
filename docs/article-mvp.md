@@ -6,21 +6,19 @@
 
 ## 一、黄金钩子：对账对到凌晨三点，我发现问题不在数据，在流程
 
-上个月，我一个做财务的朋友跟我吐槽："每个月对账都要对到凌晨三点，银行流水 19 笔，总账 16 笔，Excel VLOOKUP 反复拉，拉到眼睛花。"
-
-我说："19 笔对 16 笔，不是半小时的事吗？"
+ ###需要修改 上个月，我一个做财务的朋友跟我吐槽："每个月对账都要对到凌晨三点，Excel VLOOKUP 反复拉，拉到眼睛花。"
 
 "那你来试试——同一笔货款，银行 5 月 8 号扣款，总账记在 5 月 9 号，VLOOKUP 直接跳过；一笔 156,800 的工资，两边金额一样但摘要一个是'代发工资'一个是'发放 5 月工资'；还有银行扣了 150 块账户管理费，总账里根本没有……"
 
 听完我沉默了。**这不是数据的问题，是流程的问题。**
 
-作为一个 Python 后端开发者，我一直在关注 AI Agent 的落地场景。LangGraph 发布后，我就在想：能不能用状态机来编排对账流程？让机器处理它擅长的（精确匹配、批量比对），把真正需要判断的留给人类？
+我一直在关注 AI Agent 的落地场景。接触到LangGraph 后，我就在想：能不能用状态机来编排对账流程？让机器处理它擅长的（精确匹配、批量比对），在利用llm用语义识别把账户名称中有错别字的记录在银行流水和总账记录中给匹配起来，把真正需要判断的留给人类？
 
-于是这个项目诞生了：**银行对账 Agent**，基于 FastAPI + LangGraph + PostgreSQL，前端零 JavaScript 框架，纯 htmx。
+于是这个项目诞生了：**银行对账 Agent**，基于 FastAPI + LangGraph + PostgreSQL，前端零 JavaScript 框架，纯 htmx。这一次我把项目上线了，大家可以直观体验，记得点个关注，私信我！
 
 今天这篇文章，我会把这个项目从 0 到 MVP 的全过程掰开揉碎讲给你，重点聊三个话题：
 
-1. **为什么从 5 层匹配砍到 2 层反而更正确？**
+1. **为什么从 5 层匹配砍到 3 层反而更正确？**
 2. **LangGraph 状态机怎么实现"机器干活、人类拍板"？**
 3. **开发过程中的三次关键回退，教会了我什么？**
 
@@ -56,27 +54,36 @@
 
 市面上的对账系统，很多在卷"匹配算法"——模糊匹配、语义匹配、甚至用大模型判断两笔交易是不是同一笔。听上去很智能，但实际上引入了一个更严重的问题：
 
-**匹配错了，谁来负责？**
+**匹配错了，谁来负责？财务场景是一个非常严肃的场景**
 
-一个 90% 置信度的模糊匹配，系统默默通过入库了。三个月后审计发现问题——责任算谁的？算法工程师？财务人员？还是那个"置信度 90%"的数字？
+一个 90% 置信度的模糊匹配，系统默默通过入库了。三个月后审计发现问题——责任算谁的？算法程序员的？财务人员？还是那个"置信度 90%"的数字？
 
 ### 3.2 我的核心设计原则
 
 所以我在项目之初就定了一条铁律：
 
-> **机器只做确定的事。不确定的，举手让人来。**
+> **机器只做确定的事。把重复工作做完，不确定的，举手让人来。**
 
-翻译成技术语言：
+翻译成技术语言（当前实现是 **3-pass + 人工审核**）：
 
-- **Pass 1**：金额绝对值相等 + 日期同一天 → 置信度 100%，自动通过
-- **Pass 2**：金额相同 + 日期相差 ≤3 天 → 动态置信度 0.90~0.99，自动通过
-- **其余所有情况** → 不猜，直接进人工审核池
+- **Pass 1**：金额绝对值相等 + 日期同一天（双方有对方账号/单位时须一致）→ 置信度 100%，**自动匹配**
+- **Pass 2**：金额容差 ≤0.02 元 + 日期相差 ≤3 天 → 动态置信度 0.90~0.99，**自动匹配**
+- **Pass 3**：LLM 对未匹配池做语义比对（如「深圳市腾讯计算机系统有限公司」vs「腾讯科技」）→ 只写**配对建议**，**不自动入账**；审核面板里高亮提示，等人确认或忽略
+- **其余**（无建议、重复流水号等）→ 直接进人工审核池
 
-这里有一个关键决策：**Pass 2 即使置信度只有 0.90，也是自动通过，不是"低置信度匹配"。** 区别在于——自动通过意味着系统确认这是对的，人类可以选择驳回。而不是系统含糊其辞地说"可能对"，让人类来做二次判断。
+两层关键决策：
 
-为什么？因为日期偏移 1-3 天在同一家银行内部是正常现象（跨行结算、节假日顺延），不是"模糊"，而是"确定时差"。
+1. **Pass 1/2 才是「机器拍板」**——自动通过意味着系统认为匹配成立，人仍可逐项驳回；Pass 2 即使只有 0.90 分也属此类，因为跨行结算、节假日顺延带来的 1~3 天日期差是**确定性的业务规则**，不是模糊猜测。
 
-### 3.3 从 5 层砍到 2 层的开发故事
+2. **Pass 3 只辅助、不决策**——LLM 可能看错简称，若静默自动匹配会污染账实；所以建议留在未匹配池，由人在 4 区面板里点「采纳建议 / 手动关联 / 忽略」。
+
+```
+Pass 1/2 自动匹配 ──→ 审核区可驳回
+Pass 3 LLM 建议   ──→ 仍在未匹配池，等人点确认
+其余              ──→ 纯人工处理
+```
+
+### 3.3 从 5 层砍到 3 层的开发故事
 
 说起来你可能不信——这个项目最初的版本是 **5 层匹配**：
 
@@ -153,14 +160,10 @@ LangGraph 是 LangChain 团队出的一个状态机框架，专门用来构建 A
 
 先看传统的做法：
 
-```python
-# 传统做法：一次性跑完，返回结果
-def reconcile(bank_txs, ledger_txs):
-    matches = match_engine.run(bank_txs, ledger_txs)
-    unmatched = [t for t in bank_txs + ledger_txs if t not in matches]
-    return Report(matches, unmatched)
-    # 人类拿到报告后，对着 PDF/Excel 手动判断
-    # 判断完了？自己改数据库去吧
+```
+机器一次性跑完 → 导出 Excel/PDF 报告 → 人类离线审 → 人工改库
+         ↑                                              ↓
+         └──────────── 结果不回流、进度不保存 ────────────┘
 ```
 
 这种做法的三个问题：
@@ -169,93 +172,61 @@ def reconcile(bank_txs, ledger_txs):
 2. **状态不持久**：如果人类审到一半浏览器崩了，所有进度丢失，必须重来。
 3. **无法追溯**：三个月后审计问"这笔匹配的依据是什么？"，报告早已不知所踪。
 
-LangGraph 的做法从根本上改变了这个范式：
+LangGraph 的做法是把流程拆成**有向图**，在「需要人拍板」的节点主动挂起，而不是跑完再交差：
 
-```python
-# LangGraph 做法：机器跑到需要人类的地方，主动停下来等你
-graph = StateGraph(ReconcileState)
-
-graph.add_node("load_data", node_load_data)       # 从DB加载数据
-graph.add_node("run_matching", node_run_matching)  # 运行2-pass引擎
-graph.add_node("check_needs_review", node_check_needs_review)  # 判断是否需要人
-graph.add_node("interrupt_review", node_interrupt_review)     # 中断！等人来
-graph.add_node("apply_decisions", node_apply_decisions)       # 应用人类决定
-
-graph.add_edge(START, "load_data")
-graph.add_edge("load_data", "run_matching")
-graph.add_edge("run_matching", "check_needs_review")
-
-# 关键：条件分支
-graph.add_conditional_edges(
-    "check_needs_review",
-    lambda state: "interrupt" if state.needs_human_review else "end",
-    {"interrupt": "interrupt_review", "end": END}
-)
-
-graph.add_edge("interrupt_review", "apply_decisions")
-graph.add_edge("apply_decisions", END)
+```mermaid
+flowchart LR
+    A[加载数据] --> B[2-pass 匹配]
+    B --> C{有待审项?}
+    C -->|否| Z[结束]
+    C -->|是| D[interrupt 挂起]
+    D --> E[前端审核面板]
+    E --> F[Command resume]
+    F --> G[应用人工决定]
+    G --> Z
 ```
 
-整个流程的"灵魂"在 `interrupt_review` 节点里的一行代码：
+和 4.1 里那张拓扑图是一回事，这里强调**时间线**上的三个动作：
 
-```python
-decision = interrupt({
-    "message": "请审核对账结果",
-    "review_items": state.review_items,
-    "summary": {
-        "matched_count": 14,
-        "pass1_count": 13,
-        "pass2_count": 1,
-        "unmatched_bank_count": 4,
-        "unmatched_ledger_count": 2,
-        "rejected_count": 1,
-    }
-})
+| 阶段 | 发生什么 | 谁在做 |
+|------|----------|--------|
+| **暂停** | 图执行到审核节点立刻挂起；匹配结果、未匹配列表、审核项写入 Checkpointer | 机器 |
+| **展示** | API 把待审摘要返回前端（匹配数、Pass1/2 分布、仅银行/仅总账笔数等） | 机器 → 人 |
+| **恢复** | 人在面板点「通过 / 驳回 / 手动关联」后，前端调 `/review`，后端 `Command(resume=…)`，图从挂起点继续跑 | 人 → 机器 |
+
+核心就一句：**`interrupt()` 不是报错退出，而是「把控制权交给人，等人填完再继续」。** 人可以 10 分钟后审，也可以明天再开——只要 Checkpointer 还在，状态就不会丢。
+
+对比传统模式：
+
+```
+传统：  [机器跑完] ──→ [人看报告] ──→ [人改库]     （两段式、易断档）
+
+LangGraph：[机器] ⇄ [人] ⇄ [机器]              （同一条流水线、可暂停可续跑）
 ```
 
-`interrupt()` 是 LangGraph 提供的内置函数。它的行为模式非常优雅：
+**这意味着「人机协同」从口号变成了工程上可行的方案。** 它不是「机器先跑一遍，人类再跑一遍」的串行模式，而是「机器跑到需要判断的地方，主动把控制权交给人，人做决定后机器继续跑」的协作模式。
 
-1. **暂停**：图执行到此处立即挂起，当前状态（包括所有匹配结果、未匹配列表、审核项）序列化保存到检查点（MemorySaver）。
-2. **返回**：中断时传入的数据（review_items + summary）通过 API 返回给前端，前端渲染审核面板。
-3. **等待**：图进入休眠状态。人类可以花 10 分钟审核，也可以明天再看——状态不会丢。
-4. **恢复**：人类在前端做出所有决定后，前端调用 `/review` API，后端执行 `Command(resume=decisions)`——图从 `interrupt()` 的返回值继续执行，`decision` 变量就是人类在审核面板的所有操作。
+### 4.2.1 状态存哪儿？——Checkpointer 与「不失忆」
 
-```python
-# 恢复端（API 层）
-async for event in graph.astream(
-    Command(resume=decisions),  # decisions = 人类在前端的操作列表
-    config, stream_mode="updates"
-):
-    ...
+你可能会问：挂起之后，匹配结果、审核进度存在哪里？
+
+```mermaid
+flowchart TB
+    subgraph 运行时
+        G[LangGraph 图] --> CP[Checkpointer]
+    end
+    subgraph 存储
+        CP --> M[MemorySaver<br/>进程内存 · MVP]
+        CP --> P[PostgresSaver<br/>PostgreSQL · 生产]
+    end
+    P --> DB[(Supabase)]
 ```
 
-**这意味着"人机协同"从口号变成了工程上可行的方案。** 它不是"机器先跑一遍，人类再跑一遍"的串行模式，而是"机器跑到需要判断的地方，主动把控制权交给人，人做决定后机器继续跑"的协作模式。
+- **MVP**：`MemorySaver`，零配置，进程重启即清空，Demo 够用。
+- **生产**：`PostgresSaver`，检查点落 PostgreSQL——服务器重启、浏览器隔天再开，审核进度仍在。
+- **隔离**：每个对账批次一个 `thread_id`，多会话互不干扰。
 
-### 4.2.1 MemorySaver 的作用
-
-你可能会问：状态保存在哪里？
-
-MVP 阶段我用了 `MemorySaver`——LangGraph 内置的内存检查点存储。它把图的状态保存在 Python 进程的内存中，通过 `thread_id` 隔离不同的对账会话。
-
-```python
-from langgraph.checkpoint.memory import MemorySaver
-
-graph = build_reconcile_graph()
-compiled = graph.compile(checkpointer=MemorySaver())
-
-# 每个对账会话一个 thread_id
-config = {"configurable": {"thread_id": "uuid-xxx"}}
-
-# 执行
-async for event in compiled.astream(initial_state, config, ...):
-    ...
-
-# 恢复（可能是一小时后）
-async for event in compiled.astream(Command(resume=decisions), config, ...):
-    ...
-```
-
-`MemorySaver` 的优点是简单——不需要额外配置，进程重启就清空。对于 Demo 来说足够了。生产环境可以换成 `PostgresSaver`，把检查点持久化到 PostgreSQL，这样即使服务器重启，审核进度也不会丢失。
+这和「把 Agent 记忆持久化」是同一套机制：**图的状态 = 可序列化的 JSON，中断时写入，恢复时读回。**
 
 ### 4.3 4 区审核面板：不只是"同意/不同意"
 

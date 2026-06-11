@@ -2,9 +2,12 @@
 
 When Pass 1 (exact amount+date+account) and Pass 2 (date tolerance) leave
 unmatched items, this module uses LLM to compare counterparty names and summaries
-to identify transactions that are likely the same despite name variations.
+and annotates unmatched items with "suggestions" — potential matches that a human
+should review and confirm/reject.
 
-Example: "深圳市腾讯计算机系统有限公司" vs "腾讯科技" → same entity.
+Design: LLM suggestions stay in the unmatched pool. They appear as linked hints
+in the review panel. Humans make the final call. This prevents LLM errors from
+silently inflating the auto-match rate.
 """
 
 import json
@@ -17,7 +20,7 @@ from typing import Any
 from openai import AsyncOpenAI
 
 from config import settings
-from services.matching_service import MatchResult, ReconTransaction
+from services.matching_service import ReconTransaction
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +36,7 @@ SYSTEM_PROMPT = """你是一个银行对账专家，专门判断两条交易记�
 2. 金额是否接近
 3. 日期是否在合理范围内
 
-返回 JSON 格式的匹配结果。只返回你确信是同一笔交易的配对，不确定的不要强行匹配。"""
+返回 JSON 格式的建议匹配结果。只返回你确信是同一笔交易的配对，不确定的不要强行匹配。"""
 
 USER_PROMPT_TEMPLATE = """以下是从银行对账中未匹配的交易，请判断哪些可能是同一笔交易。
 
@@ -111,14 +114,12 @@ def _format_candidates(
 
 def _parse_llm_response(raw: str) -> list[dict[str, Any]]:
     """Parse LLM JSON response, with error handling."""
-    # Try direct JSON parse
     try:
         data = json.loads(raw)
         return data.get("matches", [])
     except json.JSONDecodeError:
         pass
 
-    # Try extracting JSON from markdown code block
     match = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw)
     if match:
         try:
@@ -131,7 +132,7 @@ def _parse_llm_response(raw: str) -> list[dict[str, Any]]:
     return []
 
 
-async def match_counterparty_semantic(
+async def annotate_suggestions(
     bank_txs: list[ReconTransaction],
     ledger_txs: list[ReconTransaction],
     amount_tolerance: Decimal = Decimal("0.02"),
@@ -139,8 +140,11 @@ async def match_counterparty_semantic(
     api_key: str | None = None,
     base_url: str | None = None,
     model: str | None = None,
-) -> list[MatchResult]:
-    """Use LLM to find semantic matches in unmatched transactions.
+) -> int:
+    """Use LLM to find semantic matches and annotate unmatched items with suggestions.
+
+    Suggestions are written into raw_data of both bank and ledger transactions.
+    Items stay in the unmatched pool — humans decide whether to accept.
 
     Args:
         bank_txs: Unmatched bank transactions after Pass 1 and Pass 2.
@@ -152,37 +156,34 @@ async def match_counterparty_semantic(
         model: LLM model (defaults to settings.llm_model).
 
     Returns:
-        List of MatchResult for LLM-identified matches.
+        Number of suggested pairs annotated.
     """
     api_key = settings.llm_api_key if api_key is None else api_key
     base_url = settings.llm_base_url if base_url is None else base_url
     model = settings.llm_model if model is None else model
 
     if not api_key:
-        logger.warning("No LLM API key configured, skipping Pass 3 semantic matching")
-        return []
+        logger.warning("No LLM API key configured, skipping Pass 3")
+        return 0
 
-    # Build candidate pairs
     candidates = _build_candidates(
         bank_txs, ledger_txs, amount_tolerance, date_tolerance_days
     )
 
     if not candidates:
         logger.info("Pass 3: no candidate pairs to evaluate")
-        return []
+        return 0
 
     logger.info(
         "Pass 3: evaluating %d candidate pairs via LLM (%d bank × %d ledger)",
         len(candidates), len(bank_txs), len(ledger_txs),
     )
 
-    # Format prompt
     prompt = USER_PROMPT_TEMPLATE.format(
         n=date_tolerance_days,
         candidate_pairs=_format_candidates(candidates, date_tolerance_days),
     )
 
-    # Call LLM
     client = AsyncOpenAI(api_key=api_key, base_url=base_url)
 
     try:
@@ -197,17 +198,16 @@ async def match_counterparty_semantic(
         )
     except Exception as e:
         logger.error(f"Pass 3 LLM call failed: {e}")
-        return []
+        return 0
 
     raw = response.choices[0].message.content or "{}"
     matches_data = _parse_llm_response(raw)
 
-    # Convert to MatchResult
-    results: list[MatchResult] = []
     # Build lookup maps
     bank_map = {tx.id: tx for tx in bank_txs}
     ledger_map = {tx.id: tx for tx in ledger_txs}
 
+    suggestion_count = 0
     for m in matches_data:
         bank_id = m.get("bank_tx_id", "")
         ledger_id = m.get("ledger_tx_id", "")
@@ -221,26 +221,52 @@ async def match_counterparty_semantic(
         ltx = ledger_map.get(ledger_id)
         if not btx or not ltx:
             logger.warning(
-                "Pass 3: LLM returned unknown IDs bank=%s ledger=%s", bank_id, ledger_id
+                "Pass 3: LLM returned unknown IDs bank=%s ledger=%s",
+                bank_id, ledger_id,
             )
             continue
 
-        amount_diff = abs(abs(btx.amount) - abs(ltx.amount))
         date_diff = abs((btx.transaction_date - ltx.transaction_date).days)
+        amount_diff = abs(abs(btx.amount) - abs(ltx.amount))
 
-        results.append(MatchResult(
-            bank_tx=btx,
-            ledger_tx=ltx,
-            confidence=round(confidence, 2),
-            match_type="llm_semantic",
-            match_rule=f"llm_counterparty:{reason[:80]}" if reason else "llm_counterparty",
-            pass_label="Pass 3",
-            amount_diff=amount_diff,
-            date_diff_days=date_diff,
-        ))
+        # ── Annotate bank side ──
+        suggestion_for_bank = {
+            "type": "llm_suggestion",
+            "suggested_ledger_tx_id": ltx.id,
+            "suggested_ledger_counterparty": ltx.counterparty or "",
+            "suggested_ledger_summary": ltx.summary or "",
+            "suggested_ledger_date": str(ltx.transaction_date),
+            "suggested_ledger_amount": str(ltx.amount),
+            "suggested_ledger_voucher_no": ltx.voucher_no or "",
+            "confidence": round(confidence, 2),
+            "reason": reason,
+            "amount_diff": str(amount_diff),
+            "date_diff_days": date_diff,
+        }
+        btx.raw_data["llm_suggestion"] = suggestion_for_bank
 
-    logger.info(
-        "Pass 3: LLM identified %d matches out of %d candidates",
-        len(results), len(candidates),
-    )
-    return results
+        # ── Annotate ledger side ──
+        suggestion_for_ledger = {
+            "type": "llm_suggestion",
+            "suggested_bank_tx_id": btx.id,
+            "suggested_bank_counterparty": btx.counterparty or "",
+            "suggested_bank_summary": btx.summary or "",
+            "suggested_bank_date": str(btx.transaction_date),
+            "suggested_bank_amount": str(btx.amount),
+            "suggested_bank_serial_no": btx.serial_no or "",
+            "suggested_bank_account": btx.counterparty_account or "",
+            "confidence": round(confidence, 2),
+            "reason": reason,
+            "amount_diff": str(amount_diff),
+            "date_diff_days": date_diff,
+        }
+        ltx.raw_data["llm_suggestion"] = suggestion_for_ledger
+
+        suggestion_count += 1
+        logger.info(
+            "Pass 3 suggestion: bank=%s ⇄ ledger=%s (conf=%.2f, reason=%s)",
+            bank_id, ledger_id, confidence, reason[:60],
+        )
+
+    logger.info("Pass 3: annotated %d suggestions", suggestion_count)
+    return suggestion_count

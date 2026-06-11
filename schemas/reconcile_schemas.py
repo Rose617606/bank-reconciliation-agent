@@ -72,6 +72,7 @@ class UnmatchedBankItem(BaseModel):
     bank_name: str = ""
     reason: str = ""  # 业务原因: 银行扣费/利息/跨月/遗漏/...
     suggested_action: str = "needs_review"  # "auto_bank_only" | "needs_review"
+    llm_suggestion: dict[str, Any] | None = None  # Pass 3 LLM 建议关联的总账条目
 
 
 class UnmatchedLedgerItem(BaseModel):
@@ -84,6 +85,7 @@ class UnmatchedLedgerItem(BaseModel):
     counterparty: str = ""
     reason: str = ""  # 业务原因: 预提/暂估/内部转账/...
     suggested_action: str = "needs_review"
+    llm_suggestion: dict[str, Any] | None = None  # Pass 3 LLM 建议关联的银行流水
 
 
 class RejectedItem(BaseModel):
@@ -107,7 +109,7 @@ class ReconcileReportResponse(BaseModel):
     # Per-pass match counts
     pass1_count: int = 0
     pass2_count: int = 0
-    pass3_count: int = 0
+    pass3_suggestion_count: int = 0
     manual_count: int = 0
 
     # Convenience aggregates
@@ -153,7 +155,7 @@ class ReconcileState(BaseModel):
     # Pass counts
     pass1_count: int = 0
     pass2_count: int = 0
-    pass3_count: int = 0
+    pass3_suggestion_count: int = 0
 
     # HITL flags
     needs_human_review: bool = False

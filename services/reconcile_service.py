@@ -184,6 +184,7 @@ async def run_reconciliation(
             counterparty=tx.counterparty or "",
             bank_name=tx.raw_data.get("bank_name", ""),
             reason=tx.raw_data.get("unmatched_reason", ""),
+            llm_suggestion=tx.raw_data.get("llm_suggestion"),
         )
         for tx in report.unmatched_bank
     ]
@@ -197,6 +198,7 @@ async def run_reconciliation(
             summary=tx.summary or "",
             counterparty=tx.counterparty or "",
             reason=tx.raw_data.get("unmatched_reason", ""),
+            llm_suggestion=tx.raw_data.get("llm_suggestion"),
         )
         for tx in report.unmatched_ledger
     ]
@@ -216,7 +218,7 @@ async def run_reconciliation(
         rejected_count=report.rejected_count,
         pass1_count=report.pass1_count,
         pass2_count=report.pass2_count,
-        pass3_count=report.pass3_count,
+        pass3_suggestion_count=report.pass3_suggestion_count,
         matched_count=report.matched_count,
         unmatched_bank_count=report.unmatched_bank_count,
         unmatched_ledger_count=report.unmatched_ledger_count,

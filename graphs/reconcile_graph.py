@@ -71,7 +71,7 @@ class ReconcileState:
     # Pass counts
     pass1_count: int = 0
     pass2_count: int = 0
-    pass3_count: int = 0
+    pass3_suggestion_count: int = 0
 
     # HITL
     needs_human_review: bool = False
@@ -163,6 +163,7 @@ async def node_run_matching(state: ReconcileState) -> dict[str, Any]:
             "counterparty": tx.counterparty or "",
             "bank_name": tx.raw_data.get("bank_name", ""),
             "reason": tx.raw_data.get("unmatched_reason", ""),
+            "llm_suggestion": tx.raw_data.get("llm_suggestion"),
         }
         unmatched_bank.append(item)
 
@@ -176,6 +177,7 @@ async def node_run_matching(state: ReconcileState) -> dict[str, Any]:
             "summary": tx.summary or "",
             "counterparty": tx.counterparty or "",
             "reason": tx.raw_data.get("unmatched_reason", ""),
+            "llm_suggestion": tx.raw_data.get("llm_suggestion"),
         }
         unmatched_ledger.append(item)
 
@@ -188,9 +190,9 @@ async def node_run_matching(state: ReconcileState) -> dict[str, Any]:
         })
 
     logger.info(
-        "Reconcile graph: matching done — P1=%d P2=%d P3=%d, "
+        "Reconcile graph: matching done — P1=%d P2=%d P3=%d suggestions, "
         "unmatched_bank=%d, unmatched_ledger=%d, rejected=%d",
-        report.pass1_count, report.pass2_count, report.pass3_count,
+        report.pass1_count, report.pass2_count, report.pass3_suggestion_count,
         report.unmatched_bank_count, report.unmatched_ledger_count, report.rejected_count,
     )
 
@@ -201,7 +203,7 @@ async def node_run_matching(state: ReconcileState) -> dict[str, Any]:
         "rejected": rejected,
         "pass1_count": report.pass1_count,
         "pass2_count": report.pass2_count,
-        "pass3_count": report.pass3_count,
+        "pass3_suggestion_count": report.pass3_suggestion_count,
     }
 
 
@@ -250,6 +252,7 @@ def node_check_needs_review(state: ReconcileState) -> dict[str, Any]:
             "counterparty": item.get("counterparty", ""),
             "bank_name": item.get("bank_name", ""),
             "reason": item.get("reason", ""),
+            "llm_suggestion": item.get("llm_suggestion"),  # Pass 3 suggestion
             "action_options": ["mark_bank_only", "link_to_ledger", "ignore"],
             # ledger candidates for linking
             "ledger_candidates": [
@@ -276,6 +279,7 @@ def node_check_needs_review(state: ReconcileState) -> dict[str, Any]:
             "summary": item.get("summary", ""),
             "counterparty": item.get("counterparty", ""),
             "reason": item.get("reason", ""),
+            "llm_suggestion": item.get("llm_suggestion"),  # Pass 3 suggestion
             "action_options": ["mark_ledger_only", "link_to_bank", "ignore"],
             # bank candidates for linking
             "bank_candidates": [

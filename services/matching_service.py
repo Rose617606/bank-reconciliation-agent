@@ -68,7 +68,7 @@ class ReconciliationReport:
     total_ledger: int = 0
     pass1_count: int = 0
     pass2_count: int = 0
-    pass3_count: int = 0
+    pass3_suggestion_count: int = 0
 
     @property
     def match_rate(self) -> float:
@@ -141,10 +141,8 @@ class MatchingEngine:
         all_matches.extend(pass2)
         self._remove_matched(unmatched_bank, unmatched_ledger, pass2)
 
-        # ── Pass 3: LLM semantic (counterparty names) ──
-        pass3 = await self._pass_llm_semantic(unmatched_bank, unmatched_ledger)
-        all_matches.extend(pass3)
-        self._remove_matched(unmatched_bank, unmatched_ledger, pass3)
+        # ── Pass 3: LLM semantic suggestions (annotate only, no auto-match) ──
+        pass3_count = await self._pass_llm_suggestions(unmatched_bank, unmatched_ledger)
 
         return ReconciliationReport(
             matched=all_matches,
@@ -155,7 +153,7 @@ class MatchingEngine:
             total_ledger=len(ledger_transactions),
             pass1_count=len(pass1),
             pass2_count=len(pass2),
-            pass3_count=len(pass3),
+            pass3_suggestion_count=pass3_count,
         )
 
     # ── Duplicate detection ───────────────────────────────────────────
@@ -247,26 +245,27 @@ class MatchingEngine:
                 matches.append(best)
         return matches
 
-    # ── Pass 3: LLM semantic ──────────────────────────────────────────
+    # ── Pass 3: LLM semantic suggestions ──────────────────────────────
 
-    async def _pass_llm_semantic(
+    async def _pass_llm_suggestions(
         self, bank_txs: list[ReconTransaction], ledger_txs: list[ReconTransaction]
-    ) -> list[MatchResult]:
-        """LLM semantic matching on counterparty names for unmatched pool.
+    ) -> int:
+        """LLM annotates unmatched items with suggestions — no auto-match.
 
-        If there's nothing left to match, or LLM is not configured, skip.
-        Delegates to llm/semantic_matcher.py for the actual LLM call.
+        Items stay in the unmatched pool. Each suggested pair gets an
+        `llm_suggestion` dict written into raw_data on both sides.
+        Humans review and decide whether to accept via the review panel.
         """
         if not bank_txs or not ledger_txs:
-            return []
+            return 0
 
         try:
-            from llm.semantic_matcher import match_counterparty_semantic
+            from llm.semantic_matcher import annotate_suggestions
         except ImportError:
             logger.warning("llm.semantic_matcher not available, skipping Pass 3")
-            return []
+            return 0
 
-        return await match_counterparty_semantic(
+        return await annotate_suggestions(
             bank_txs, ledger_txs, self.amount_tolerance, self.date_tolerance_days
         )
 
