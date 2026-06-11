@@ -5,11 +5,12 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, Query
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import set_llm_api_key
 from database import get_db
 from graphs.reconcile_graph import ReconcileState, build_reconcile_graph
 from models import BankTransaction, GeneralLedgerEntry
@@ -61,8 +62,11 @@ def _get_graph():
 async def run_reconciliation(
     body: ReconcileRunRequest,
     db: AsyncSession = Depends(get_db),
+    x_llm_api_key: str = Header("", alias="X-LLM-API-Key"),
 ):
     """Run reconciliation: all bank TXs vs all GL entries (global matching)."""
+    if x_llm_api_key:
+        set_llm_api_key(x_llm_api_key)
     report = await reconcile_service.run_reconciliation(
         db=db,
         account_id=body.account_id,
@@ -78,8 +82,11 @@ async def get_report(
     start_date: date | None = Query(None),
     end_date: date | None = Query(None),
     db: AsyncSession = Depends(get_db),
+    x_llm_api_key: str = Header("", alias="X-LLM-API-Key"),
 ):
     """Query reconciliation report for an account."""
+    if x_llm_api_key:
+        set_llm_api_key(x_llm_api_key)
     return await reconcile_service.run_reconciliation(
         db=db,
         account_id=account_id,
@@ -99,6 +106,7 @@ async def run_reconciliation_graph(
     start_date: str = Form(""),
     end_date: str = Form(""),
     db: AsyncSession = Depends(get_db),
+    x_llm_api_key: str = Header("", alias="X-LLM-API-Key"),
 ):
     """Run 4-pass reconciliation via LangGraph with Human-in-the-Loop.
 
@@ -107,7 +115,12 @@ async def run_reconciliation_graph(
     2. Run 4-pass matching engine
     3. If unmatched items exist → interrupt for human review
     4. If all matched → return results directly
+
+    Set X-LLM-API-Key header to use your own DeepSeek API key for Pass 3 semantic matching.
     """
+    if x_llm_api_key:
+        set_llm_api_key(x_llm_api_key)
+
     # ── 1. Load bank transactions ──
     bank_query = select(BankTransaction)
     if start_date:
@@ -346,8 +359,11 @@ async def reconcile_result_html(
     start_date: str = Query(""),
     end_date: str = Query(""),
     db: AsyncSession = Depends(get_db),
+    x_llm_api_key: str = Header("", alias="X-LLM-API-Key"),
 ):
     """Run reconciliation and return result as HTML fragment."""
+    if x_llm_api_key:
+        set_llm_api_key(x_llm_api_key)
     s = date.fromisoformat(start_date) if start_date else None
     e = date.fromisoformat(end_date) if end_date else None
 

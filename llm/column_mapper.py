@@ -11,7 +11,7 @@ from typing import Any
 
 from openai import AsyncOpenAI
 
-from config import settings
+from config import get_llm_api_key, get_llm_base_url, get_llm_model
 
 logger = logging.getLogger(__name__)
 
@@ -103,9 +103,9 @@ async def infer_column_mapping(
           - suggested_encoding: str
           - raw_response: str (for debugging)
     """
-    api_key = settings.llm_api_key if api_key is None else api_key
-    base_url = settings.llm_base_url if base_url is None else base_url
-    model = settings.llm_model if model is None else model
+    api_key = api_key if api_key is not None else get_llm_api_key()
+    base_url = base_url if base_url is not None else get_llm_base_url()
+    model = model if model is not None else get_llm_model()
 
     if not api_key:
         logger.warning("No LLM API key configured, skipping column mapping inference")

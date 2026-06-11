@@ -18,6 +18,24 @@
 </header>
 
 <main class="container">
+  <!-- API Settings -->
+  <div class="card" style="margin-bottom:1rem;background:var(--gray-50)">
+    <details>
+      <summary style="cursor:pointer;font-weight:600;color:var(--gray-700)">⚙️ API 设置（可选 — 建议配置以体验完整功能）</summary>
+      <div style="margin-top:0.75rem">
+        <div class="form-group">
+          <label>DeepSeek API Key <small style="color:var(--gray-600)">— 免费注册 <a href="https://platform.deepseek.com" target="_blank" style="color:var(--primary)">platform.deepseek.com</a>，新用户赠送额度</small></label>
+          <input type="password" id="llm-api-key" placeholder="sk-..."
+                 style="font-family:monospace;font-size:0.85rem;max-width:480px"
+                 onchange="saveApiKey()">
+          <small style="color:var(--gray-600)">
+            用于 LLM 智能列映射（识别未知 CSV 格式的表头）。不填则跳过。Key 仅保存在你的浏览器中。
+          </small>
+        </div>
+      </div>
+    </details>
+  </div>
+
   <!-- 银行流水上传 -->
   <div class="card">
     <h2>📥 上传银行流水</h2>
@@ -46,6 +64,31 @@
   </div>
 
   <script>
+  // ── API Key management ──
+  function saveApiKey() {
+    const key = document.getElementById('llm-api-key').value.trim();
+    if (key) {
+      localStorage.setItem('deepseek_api_key', key);
+    } else {
+      localStorage.removeItem('deepseek_api_key');
+    }
+  }
+
+  (function() {
+    const saved = localStorage.getItem('deepseek_api_key');
+    if (saved) {
+      document.getElementById('llm-api-key').value = saved;
+    }
+  })();
+
+  // Inject API key into all htmx requests
+  document.addEventListener('htmx:configRequest', function(evt) {
+    const key = localStorage.getItem('deepseek_api_key');
+    if (key) {
+      evt.detail.headers['X-LLM-API-Key'] = key;
+    }
+  });
+
   // Handle LangGraph HITL interrupt response from upload-graph
   document.addEventListener('htmx:beforeSwap', function(evt) {
     if (evt.detail.target.id !== 'bank-result') return;
@@ -79,7 +122,10 @@
   function submitReview(batchId, action) {
     var formData = new FormData();
     formData.append('action', action);
-    fetch('/api/v1/import/batches/' + batchId + '/review', {method: 'POST', body: formData})
+    var headers = {};
+    var key = localStorage.getItem('deepseek_api_key');
+    if (key) headers['X-LLM-API-Key'] = key;
+    fetch('/api/v1/import/batches/' + batchId + '/review', {method: 'POST', body: formData, headers: headers})
       .then(r => r.json())
       .then(d => {
         document.getElementById('review-status').innerHTML =

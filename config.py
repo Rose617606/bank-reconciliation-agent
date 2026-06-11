@@ -1,10 +1,12 @@
 """Application configuration — loaded from environment variables."""
 
+from contextvars import ContextVar
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=".env", env_encoding="utf-8")
 
     # Database
     database_url: str = ""
@@ -24,3 +26,27 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# ── Per-request LLM API key (set from X-LLM-API-Key header) ──
+# Allows each user to bring their own DeepSeek API key without
+# the server storing or exposing any keys.
+_request_llm_api_key: ContextVar[str] = ContextVar("request_llm_api_key", default="")
+
+
+def set_llm_api_key(key: str) -> None:
+    """Set the LLM API key for the current request context."""
+    _request_llm_api_key.set(key)
+
+
+def get_llm_api_key() -> str:
+    """Get the effective LLM API key: request-scoped > global settings."""
+    key = _request_llm_api_key.get()
+    return key or settings.llm_api_key
+
+
+def get_llm_base_url() -> str:
+    return settings.llm_base_url
+
+
+def get_llm_model() -> str:
+    return settings.llm_model

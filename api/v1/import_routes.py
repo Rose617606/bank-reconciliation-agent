@@ -3,11 +3,11 @@
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from config import settings
+from config import set_llm_api_key, settings
 from database import get_db
 from graphs.import_graph import ImportState, build_import_graph
 from schemas.import_schemas import (
@@ -100,13 +100,18 @@ async def upload_statement_graph(
     account_id: uuid.UUID = Form(...),
     bank_config_id: uuid.UUID = Form(...),
     db: AsyncSession = Depends(get_db),
+    x_llm_api_key: str = Header("", alias="X-LLM-API-Key"),
 ):
     """Upload CSV → run LangGraph import graph → capture interrupt for HITL.
 
     Returns:
         - If graph completes: batch result directly
         - If graph interrupts: interrupt_data for human review + run_id to resume
+
+    Set X-LLM-API-Key header to use your own DeepSeek API key for LLM column mapping.
     """
+    if x_llm_api_key:
+        set_llm_api_key(x_llm_api_key)
     if not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="仅支持 CSV 文件")
 
