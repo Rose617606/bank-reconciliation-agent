@@ -107,6 +107,7 @@ class ReconcileReportResponse(BaseModel):
     # Per-pass match counts
     pass1_count: int = 0
     pass2_count: int = 0
+    pass3_count: int = 0
     manual_count: int = 0
 
     # Convenience aggregates
@@ -152,6 +153,7 @@ class ReconcileState(BaseModel):
     # Pass counts
     pass1_count: int = 0
     pass2_count: int = 0
+    pass3_count: int = 0
 
     # HITL flags
     needs_human_review: bool = False

@@ -39,9 +39,16 @@ _reconcile_graph = None
 def _get_graph():
     global _reconcile_graph
     if _reconcile_graph is None:
-        from langgraph.checkpoint.memory import MemorySaver
+        from graphs.reconcile_graph import build_reconcile_graph
+        from graphs.import_graph import get_checkpointer
         graph = build_reconcile_graph()
-        _reconcile_graph = graph.compile(checkpointer=MemorySaver())
+        checkpointer = get_checkpointer()
+        if checkpointer:
+            _reconcile_graph = graph.compile(checkpointer=checkpointer)
+        else:
+            from langgraph.checkpoint.memory import MemorySaver
+            logger.warning("No PostgreSQL checkpointer, falling back to MemorySaver")
+            _reconcile_graph = graph.compile(checkpointer=MemorySaver())
     return _reconcile_graph
 
 
@@ -132,6 +139,7 @@ async def run_reconciliation_graph(
             "transaction_date": str(tx.transaction_date),
             "amount": str(tx.amount),
             "counterparty": tx.counterparty or "",
+            "counterparty_account": tx.counterparty_account or "",
             "summary": tx.summary or "",
             "serial_no": tx.serial_no or "",
         }
@@ -219,6 +227,7 @@ async def run_reconciliation_graph(
         "rejected_count": len(rejected),
         "pass1_count": sv.get("pass1_count", 0),
         "pass2_count": sv.get("pass2_count", 0),
+        "pass3_count": sv.get("pass3_count", 0),
         "manual_count": sv.get("manual_count", 0),
         "matches": matched,
         "unmatched_bank": unmatched_bank,
@@ -308,6 +317,7 @@ async def submit_review_decisions(
         "unmatched_ledger_count": len(unmatched_ledger),
         "pass1_count": sv.get("pass1_count", 0),
         "pass2_count": sv.get("pass2_count", 0),
+        "pass3_count": sv.get("pass3_count", 0),
         "manual_count": sv.get("manual_count", 0),
         "matches": matched,
         "unmatched_bank": unmatched_bank,
@@ -358,6 +368,7 @@ async def reconcile_result_html(
         f"<div class='summary-item'><span class='num'>{report.total_ledger}</span><span class='label'>总账分录</span></div>",
         f"<div class='summary-item'><span class='num' style='color:var(--success)'>{report.pass1_count}</span><span class='label'>Pass 1 精确</span></div>",
         f"<div class='summary-item'><span class='num' style='color:var(--success)'>{report.pass2_count}</span><span class='label'>Pass 2 日期偏移</span></div>",
+        f"<div class='summary-item'><span class='num' style='color:var(--info)'>{report.pass3_count}</span><span class='label'>Pass 3 LLM 语义</span></div>",
         f"<div class='summary-item'><span class='num' style='color:var(--danger)'>{report.rejected_count}</span><span class='label'>🚫 拒绝(重复)</span></div>",
         f"<div class='summary-item'><span class='num' style='color:var(--danger)'>{report.unmatched_bank_count}</span><span class='label'>仅银行有</span></div>",
         f"<div class='summary-item'><span class='num' style='color:var(--danger)'>{report.unmatched_ledger_count}</span><span class='label'>仅总账有</span></div>",
@@ -379,8 +390,7 @@ async def reconcile_result_html(
             pass_badge = {
                 "Pass 1": "badge-completed",
                 "Pass 2": "badge-completed",
-                "Pass 3": "badge-needs_review",
-                "Pass 4": "badge-needs_review",
+                "Pass 3": "badge-completed",
                 "人工": "badge-pending",
             }.get(m.pass_label, "")
             html_parts.append(

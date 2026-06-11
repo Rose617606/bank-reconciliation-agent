@@ -33,16 +33,19 @@ _import_graph = None
 
 
 def _get_graph():
-    """Lazy-init the compiled LangGraph import graph with in-memory checkpointer.
-
-    Uses MemorySaver for Demo — state survives within one server lifetime.
-    For production, use PostgresSaver with libpq available.
-    """
+    """Lazy-init the compiled LangGraph import graph with PostgreSQL persistence."""
     global _import_graph
     if _import_graph is None:
-        from langgraph.checkpoint.memory import MemorySaver
+        from graphs.import_graph import get_checkpointer
         graph = build_import_graph()
-        _import_graph = graph.compile(checkpointer=MemorySaver())
+        checkpointer = get_checkpointer()
+        if checkpointer:
+            _import_graph = graph.compile(checkpointer=checkpointer)
+        else:
+            from langgraph.checkpoint.memory import MemorySaver
+            logger = __import__("logging").getLogger(__name__)
+            logger.warning("No PostgreSQL checkpointer, falling back to MemorySaver")
+            _import_graph = graph.compile(checkpointer=MemorySaver())
     return _import_graph
 
 

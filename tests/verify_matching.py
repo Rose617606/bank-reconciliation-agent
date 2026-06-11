@@ -139,7 +139,7 @@ def load_gl(path):
     return txs
 
 
-def main():
+async def main():
     bank_txs = []
     bank_txs += load_icbc("tests/fixtures/banks/icbc_202505.csv")
     bank_txs += load_cmb("tests/fixtures/banks/cmb_202505.csv")
@@ -149,7 +149,7 @@ def main():
     print(f"Bank TXs: {len(bank_txs)}, GL entries: {len(gl_txs)}")
 
     engine = MatchingEngine()
-    report = engine.reconcile(bank_txs, gl_txs)
+    report = await engine.reconcile(bank_txs, gl_txs)
 
     print()
     print("=== Results ===")
@@ -225,4 +225,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import asyncio
+    asyncio.run(main())

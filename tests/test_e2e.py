@@ -74,7 +74,7 @@ class TestE2E:
 
         assert len(all_bank_txs) == 19  # 11 icbc + 5 cmb + 3 boc
 
-    def test_full_reconciliation(self):
+    async def test_full_reconciliation(self):
         """Full reconciliation: 19 bank entries vs 16 ledger entries."""
         all_bank = []
         for bank in ("icbc", "cmb", "boc"):
@@ -88,7 +88,7 @@ class TestE2E:
             amount_tolerance=Decimal("0.02"),
             date_tolerance_days=3,
         )
-        report = engine.reconcile(all_bank, all_ledger)
+        report = await engine.reconcile(all_bank, all_ledger)
 
         # Expected: ~14 matches (13 exact + 1 date-offset), some unmatched
         assert report.total_bank == 19
@@ -101,13 +101,13 @@ class TestE2E:
         match_types = {m.match_type for m in report.matched}
         assert "exact" in match_types
 
-    def test_icbc_wages_match_ledger(self):
+    async def test_icbc_wages_match_ledger(self):
         """ICBC 工资 (156,800) should match PZ202505002."""
         bank_txs = _parse_bank_csv("icbc")
         ledger_txs = _parse_ledger_csv()
 
         engine = MatchingEngine()
-        report = engine.reconcile(bank_txs, ledger_txs)
+        report = await engine.reconcile(bank_txs, ledger_txs)
 
         # Find the match involving 工资
         wage_matches = [
@@ -117,7 +117,7 @@ class TestE2E:
         assert len(wage_matches) >= 1
         assert abs(wage_matches[0].bank_tx.amount) == Decimal("156800.00")
 
-    def test_unmatched_items_preserved(self):
+    async def test_unmatched_items_preserved(self):
         """Unmatched items should be in the report."""
         all_bank = []
         for bank in ("icbc", "cmb", "boc"):
@@ -125,7 +125,7 @@ class TestE2E:
         all_ledger = _parse_ledger_csv()
 
         engine = MatchingEngine()
-        report = engine.reconcile(all_bank, all_ledger)
+        report = await engine.reconcile(all_bank, all_ledger)
 
         # Bank-only: 账户管理费 (150), 季度结息 (86.50), 快递费 (850), 5/31 货款 (128,500)
         unmatched_summaries = {u.summary for u in report.unmatched_bank}

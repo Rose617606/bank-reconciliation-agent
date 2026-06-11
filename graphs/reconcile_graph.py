@@ -39,6 +39,7 @@ def _dict_to_recon(d: dict[str, Any], source: str) -> ReconTransaction:
         transaction_date=tx_date,
         amount=amount,
         counterparty=d.get("counterparty", "") or "",
+        counterparty_account=d.get("counterparty_account", "") or d.get("counterparty", "") or "",
         summary=d.get("summary", "") or "",
         serial_no=d.get("serial_no", "") or d.get("voucher_no", "") or "",
         voucher_no=d.get("voucher_no", "") or "",
@@ -70,6 +71,7 @@ class ReconcileState:
     # Pass counts
     pass1_count: int = 0
     pass2_count: int = 0
+    pass3_count: int = 0
 
     # HITL
     needs_human_review: bool = False
@@ -116,15 +118,15 @@ def node_load_data(state: ReconcileState) -> dict[str, Any]:
     return {}
 
 
-def node_run_matching(state: ReconcileState) -> dict[str, Any]:
-    """Run the 4-pass matching engine on loaded data."""
+async def node_run_matching(state: ReconcileState) -> dict[str, Any]:
+    """Run the 3-pass matching engine on loaded data."""
     # Convert dicts back to ReconTransaction
     bank_txs = [_dict_to_recon(d, "bank") for d in state.bank_transactions]
     ledger_txs = [_dict_to_recon(d, "ledger") for d in state.ledger_entries]
 
     # Run engine
     engine = MatchingEngine()
-    report = engine.reconcile(bank_txs, ledger_txs)
+    report = await engine.reconcile(bank_txs, ledger_txs)
 
     # Serialize results back to dicts
     matched = []
@@ -186,9 +188,9 @@ def node_run_matching(state: ReconcileState) -> dict[str, Any]:
         })
 
     logger.info(
-        "Reconcile graph: matching done — P1=%d P2=%d, "
+        "Reconcile graph: matching done — P1=%d P2=%d P3=%d, "
         "unmatched_bank=%d, unmatched_ledger=%d, rejected=%d",
-        report.pass1_count, report.pass2_count,
+        report.pass1_count, report.pass2_count, report.pass3_count,
         report.unmatched_bank_count, report.unmatched_ledger_count, report.rejected_count,
     )
 
@@ -199,6 +201,7 @@ def node_run_matching(state: ReconcileState) -> dict[str, Any]:
         "rejected": rejected,
         "pass1_count": report.pass1_count,
         "pass2_count": report.pass2_count,
+        "pass3_count": report.pass3_count,
     }
 
 

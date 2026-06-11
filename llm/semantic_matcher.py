@@ -1,0 +1,246 @@
+"""LLM-based semantic matching for Pass 3 reconciliation.
+
+When Pass 1 (exact amount+date+account) and Pass 2 (date tolerance) leave
+unmatched items, this module uses LLM to compare counterparty names and summaries
+to identify transactions that are likely the same despite name variations.
+
+Example: "深圳市腾讯计算机系统有限公司" vs "腾讯科技" → same entity.
+"""
+
+import json
+import logging
+import re
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
+
+from openai import AsyncOpenAI
+
+from config import settings
+from services.matching_service import MatchResult, ReconTransaction
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = """你是一个银行对账专家，专门判断两条交易记录是否代表同一笔交易。
+
+银行流水和总账中的"对方单位名称"可能写法不同但指向同一实体。例如：
+- "深圳市腾讯计算机系统有限公司" = "腾讯科技"
+- "中国工商银行股份有限公司北京分行" = "工商银行北京分行"
+- "ALIBABA (CHINA) TECHNOLOGY CO LTD" = "阿里巴巴"
+
+你需要判断每对候选交易是否是同一笔。判断依据：
+1. 收付方名称是否指向同一实体（考虑简称、全称、中英文、笔误）
+2. 金额是否接近
+3. 日期是否在合理范围内
+
+返回 JSON 格式的匹配结果。只返回你确信是同一笔交易的配对，不确定的不要强行匹配。"""
+
+USER_PROMPT_TEMPLATE = """以下是从银行对账中未匹配的交易，请判断哪些可能是同一笔交易。
+
+候选配对（金额在容差范围内，日期在{n}天内）：
+
+{candidate_pairs}
+
+请返回 JSON：
+{{"matches": [{{"bank_tx_id": "...", "ledger_tx_id": "...", "confidence": 0.85, "reason": "收付方名称虽不同但指向同一实体：A是B的全称"}}]}}
+
+confidence 标准：
+- 0.85-0.95: 非常确信是同一笔交易
+- 0.75-0.85: 比较确信
+- 0.65-0.75: 有可能，但不确定
+- <0.65: 不返回此配对
+
+如果没有发现可匹配的配对，返回 {{"matches": []}}"""
+
+
+@dataclass
+class CandidatePair:
+    bank_tx: ReconTransaction
+    ledger_tx: ReconTransaction
+    amount_diff: Decimal
+
+
+def _build_candidates(
+    bank_txs: list[ReconTransaction],
+    ledger_txs: list[ReconTransaction],
+    amount_tolerance: Decimal,
+    date_tolerance_days: int,
+) -> list[CandidatePair]:
+    """Build candidate pairs with similar amounts and dates within tolerance."""
+    candidates: list[CandidatePair] = []
+    for btx in bank_txs:
+        for ltx in ledger_txs:
+            amount_diff = abs(abs(btx.amount) - abs(ltx.amount))
+            if amount_diff > amount_tolerance:
+                continue
+            date_diff = abs((btx.transaction_date - ltx.transaction_date).days)
+            if date_diff > date_tolerance_days:
+                continue
+            candidates.append(CandidatePair(btx, ltx, amount_diff))
+    return candidates
+
+
+def _format_candidates(
+    candidates: list[CandidatePair], date_tolerance_days: int
+) -> str:
+    """Format candidate pairs for the LLM prompt."""
+    lines = []
+    for i, cp in enumerate(candidates, 1):
+        btx = cp.bank_tx
+        ltx = cp.ledger_tx
+        date_diff = abs((btx.transaction_date - ltx.transaction_date).days)
+        lines.append(
+            f"--- 配对 {i} ---\n"
+            f"银行流水:\n"
+            f"  ID: {btx.id}\n"
+            f"  金额: {btx.amount}\n"
+            f"  日期: {btx.transaction_date}\n"
+            f"  对方单位: {btx.counterparty or '(空)'}\n"
+            f"  对方账号: {btx.counterparty_account or '(空)'}\n"
+            f"  摘要: {btx.summary or '(空)'}\n"
+            f"总账分录:\n"
+            f"  ID: {ltx.id}\n"
+            f"  金额: {ltx.amount}\n"
+            f"  日期: {ltx.transaction_date}\n"
+            f"  对方单位: {ltx.counterparty or '(空)'}\n"
+            f"  摘要: {ltx.summary or '(空)'}\n"
+            f"差异: 金额差{cp.amount_diff}元, 日期差{date_diff}天"
+        )
+    return "\n".join(lines)
+
+
+def _parse_llm_response(raw: str) -> list[dict[str, Any]]:
+    """Parse LLM JSON response, with error handling."""
+    # Try direct JSON parse
+    try:
+        data = json.loads(raw)
+        return data.get("matches", [])
+    except json.JSONDecodeError:
+        pass
+
+    # Try extracting JSON from markdown code block
+    match = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw)
+    if match:
+        try:
+            data = json.loads(match.group(1))
+            return data.get("matches", [])
+        except json.JSONDecodeError:
+            pass
+
+    logger.warning(f"Failed to parse LLM semantic match response: {raw[:200]}")
+    return []
+
+
+async def match_counterparty_semantic(
+    bank_txs: list[ReconTransaction],
+    ledger_txs: list[ReconTransaction],
+    amount_tolerance: Decimal = Decimal("0.02"),
+    date_tolerance_days: int = 3,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    model: str | None = None,
+) -> list[MatchResult]:
+    """Use LLM to find semantic matches in unmatched transactions.
+
+    Args:
+        bank_txs: Unmatched bank transactions after Pass 1 and Pass 2.
+        ledger_txs: Unmatched ledger entries after Pass 1 and Pass 2.
+        amount_tolerance: Max amount difference for candidate pairs.
+        date_tolerance_days: Max date difference for candidate pairs.
+        api_key: LLM API key (defaults to settings.llm_api_key).
+        base_url: LLM API base URL (defaults to settings.llm_base_url).
+        model: LLM model (defaults to settings.llm_model).
+
+    Returns:
+        List of MatchResult for LLM-identified matches.
+    """
+    api_key = settings.llm_api_key if api_key is None else api_key
+    base_url = settings.llm_base_url if base_url is None else base_url
+    model = settings.llm_model if model is None else model
+
+    if not api_key:
+        logger.warning("No LLM API key configured, skipping Pass 3 semantic matching")
+        return []
+
+    # Build candidate pairs
+    candidates = _build_candidates(
+        bank_txs, ledger_txs, amount_tolerance, date_tolerance_days
+    )
+
+    if not candidates:
+        logger.info("Pass 3: no candidate pairs to evaluate")
+        return []
+
+    logger.info(
+        "Pass 3: evaluating %d candidate pairs via LLM (%d bank × %d ledger)",
+        len(candidates), len(bank_txs), len(ledger_txs),
+    )
+
+    # Format prompt
+    prompt = USER_PROMPT_TEMPLATE.format(
+        n=date_tolerance_days,
+        candidate_pairs=_format_candidates(candidates, date_tolerance_days),
+    )
+
+    # Call LLM
+    client = AsyncOpenAI(api_key=api_key, base_url=base_url)
+
+    try:
+        response = await client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.1,
+            response_format={"type": "json_object"},
+        )
+    except Exception as e:
+        logger.error(f"Pass 3 LLM call failed: {e}")
+        return []
+
+    raw = response.choices[0].message.content or "{}"
+    matches_data = _parse_llm_response(raw)
+
+    # Convert to MatchResult
+    results: list[MatchResult] = []
+    # Build lookup maps
+    bank_map = {tx.id: tx for tx in bank_txs}
+    ledger_map = {tx.id: tx for tx in ledger_txs}
+
+    for m in matches_data:
+        bank_id = m.get("bank_tx_id", "")
+        ledger_id = m.get("ledger_tx_id", "")
+        confidence = float(m.get("confidence", 0))
+        reason = m.get("reason", "")
+
+        if confidence < 0.65:
+            continue
+
+        btx = bank_map.get(bank_id)
+        ltx = ledger_map.get(ledger_id)
+        if not btx or not ltx:
+            logger.warning(
+                "Pass 3: LLM returned unknown IDs bank=%s ledger=%s", bank_id, ledger_id
+            )
+            continue
+
+        amount_diff = abs(abs(btx.amount) - abs(ltx.amount))
+        date_diff = abs((btx.transaction_date - ltx.transaction_date).days)
+
+        results.append(MatchResult(
+            bank_tx=btx,
+            ledger_tx=ltx,
+            confidence=round(confidence, 2),
+            match_type="llm_semantic",
+            match_rule=f"llm_counterparty:{reason[:80]}" if reason else "llm_counterparty",
+            pass_label="Pass 3",
+            amount_diff=amount_diff,
+            date_diff_days=date_diff,
+        ))
+
+    logger.info(
+        "Pass 3: LLM identified %d matches out of %d candidates",
+        len(results), len(candidates),
+    )
+    return results

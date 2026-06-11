@@ -76,6 +76,7 @@ async def run_reconciliation(
             transaction_date=tx.transaction_date,
             amount=tx.amount,
             counterparty=tx.counterparty or "",
+            counterparty_account=tx.counterparty_account or "",
             summary=tx.summary or "",
             serial_no=tx.serial_no or "",
             raw_data={
@@ -83,6 +84,7 @@ async def run_reconciliation(
                 "transaction_date": str(tx.transaction_date),
                 "amount": str(tx.amount),
                 "counterparty": tx.counterparty or "",
+                "counterparty_account": tx.counterparty_account or "",
                 "summary": tx.summary or "",
                 "serial_no": tx.serial_no or "",
                 "bank_name": "",
@@ -98,6 +100,7 @@ async def run_reconciliation(
             transaction_date=le.posting_date,
             amount=le.credit_amount - le.debit_amount,
             counterparty=le.counterparty or "",
+            counterparty_account=le.counterparty or "",  # ledger has no account_no; use counterparty name as identifier
             summary=le.summary or "",
             serial_no=le.voucher_no or "",
             voucher_no=le.voucher_no or "",
@@ -106,6 +109,7 @@ async def run_reconciliation(
                 "posting_date": str(le.posting_date),
                 "amount": str(le.credit_amount - le.debit_amount),
                 "counterparty": le.counterparty or "",
+                "counterparty_account": le.counterparty or "",
                 "summary": le.summary or "",
                 "voucher_no": le.voucher_no or "",
             },
@@ -144,7 +148,7 @@ async def run_reconciliation(
 
     # ── 5. Run matching engine ──
     engine = MatchingEngine()
-    report = engine.reconcile(bank_recon, ledger_recon)
+    report = await engine.reconcile(bank_recon, ledger_recon)
 
     # ── 6. Build response ──
     matches = []
@@ -212,6 +216,7 @@ async def run_reconciliation(
         rejected_count=report.rejected_count,
         pass1_count=report.pass1_count,
         pass2_count=report.pass2_count,
+        pass3_count=report.pass3_count,
         matched_count=report.matched_count,
         unmatched_bank_count=report.unmatched_bank_count,
         unmatched_ledger_count=report.unmatched_ledger_count,
