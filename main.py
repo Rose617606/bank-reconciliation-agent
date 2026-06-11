@@ -16,10 +16,20 @@ from api.v1.reconcile_routes import router as reconcile_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Ensure DB schema is up to date (MVP: create_all, no Alembic yet)
-    from database import _get_engine, Base
+    from database import _get_engine, _get_session_factory, Base
     engine = _get_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+    # Auto-sync bank configs from YAML on startup (idempotent)
+    from services.bank_config_service import sync_yaml_to_db
+    session_factory = _get_session_factory()
+    async with session_factory() as session:
+        count = await sync_yaml_to_db(session)
+        if count > 0:
+            import logging
+            logging.getLogger(__name__).info("Auto-synced %d bank config(s)", count)
+
     yield
 
 
