@@ -200,7 +200,7 @@ function showReviewPanel(data) {
       html += `</select>`;
       html += `<button class="btn btn-sm btn-secondary" onclick="decideItem(${idx}, 'link_to_ledger', '${item.tx_id}', {linked_ledger_id: document.getElementById('link-ledger-${idx}').value})">🔗 关联</button>`;
     }
-    html += `<button class="btn btn-sm btn-danger" onclick="decideItem(${idx}, 'ignore', '${item.tx_id}')">✕ 忽略</button>`;
+    html += `<button class="btn btn-sm btn-warning" onclick="decideItem(${idx}, 'defer', '${item.tx_id}')">📥 存入未匹配池</button>`;
     html += `</div></div>`;
   });
   html += `</div>`;
@@ -229,7 +229,7 @@ function showReviewPanel(data) {
       html += `</select>`;
       html += `<button class="btn btn-sm btn-secondary" onclick="decideItem(${idx}, 'link_to_bank', '${item.tx_id}', {linked_bank_id: document.getElementById('link-bank-${idx}').value})">🔗 关联</button>`;
     }
-    html += `<button class="btn btn-sm btn-danger" onclick="decideItem(${idx}, 'ignore', '${item.tx_id}')">✕ 忽略</button>`;
+    html += `<button class="btn btn-sm btn-warning" onclick="decideItem(${idx}, 'defer', '${item.tx_id}')">📥 存入未匹配池</button>`;
     html += `</div></div>`;
   });
   html += `</div>`;
@@ -298,7 +298,7 @@ function decideItem(index, action, txId, extra) {
       'mark_ledger_only': '已确认: 仅总账有',
       'link_to_ledger': '已关联到总账',
       'link_to_bank': '已关联到银行',
-      'ignore': '已忽略',
+      'defer': '已存入未匹配池',
       'reopen_rejected': '已放回未匹配池',
       'keep_rejected': '已保持拒绝'
     };

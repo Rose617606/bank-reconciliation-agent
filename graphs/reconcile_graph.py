@@ -83,8 +83,8 @@ class ReconcileState:
     approved_match_ids: list[str] = field(default_factory=list)
     confirmed_bank_only_ids: list[str] = field(default_factory=list)
     confirmed_ledger_only_ids: list[str] = field(default_factory=list)
-    ignored_bank_ids: list[str] = field(default_factory=list)
-    ignored_ledger_ids: list[str] = field(default_factory=list)
+    deferred_bank_ids: list[str] = field(default_factory=list)
+    deferred_ledger_ids: list[str] = field(default_factory=list)
     kept_rejected_ids: list[str] = field(default_factory=list)
 
     # Manual count
@@ -212,8 +212,8 @@ def node_check_needs_review(state: ReconcileState) -> dict[str, Any]:
 
     Categories:
       1. matched      — auto-matched by Pass 1/2, human can approve-all or unmatch individual
-      2. unmatched_bank — human can confirm / link_to_ledger / ignore
-      3. unmatched_ledger — human can confirm / link_to_bank / ignore
+      2. unmatched_bank — human can confirm / link_to_ledger / defer
+      3. unmatched_ledger — human can confirm / link_to_bank / defer
       4. rejected     — human can reopen (back to unmatched pool) or keep_rejected
     """
     review_items: list[dict[str, Any]] = []
@@ -253,7 +253,7 @@ def node_check_needs_review(state: ReconcileState) -> dict[str, Any]:
             "bank_name": item.get("bank_name", ""),
             "reason": item.get("reason", ""),
             "llm_suggestion": item.get("llm_suggestion"),  # Pass 3 suggestion
-            "action_options": ["mark_bank_only", "link_to_ledger", "ignore"],
+            "action_options": ["mark_bank_only", "link_to_ledger", "defer"],
             # ledger candidates for linking
             "ledger_candidates": [
                 {
@@ -280,7 +280,7 @@ def node_check_needs_review(state: ReconcileState) -> dict[str, Any]:
             "counterparty": item.get("counterparty", ""),
             "reason": item.get("reason", ""),
             "llm_suggestion": item.get("llm_suggestion"),  # Pass 3 suggestion
-            "action_options": ["mark_ledger_only", "link_to_bank", "ignore"],
+            "action_options": ["mark_ledger_only", "link_to_bank", "defer"],
             # bank candidates for linking
             "bank_candidates": [
                 {
@@ -361,8 +361,8 @@ def node_apply_decisions(state: ReconcileState) -> dict[str, Any]:
 
     Categories & actions:
       matched:      keep_match (default), unmatch → back to unmatched pool
-      unmatched_bank: mark_bank_only, link_to_ledger, ignore
-      unmatched_ledger: mark_ledger_only, link_to_bank, ignore
+      unmatched_bank: mark_bank_only, link_to_ledger, defer
+      unmatched_ledger: mark_ledger_only, link_to_bank, defer
       rejected:     keep_rejected, reopen_rejected → back to unmatched pool
 
     Special:
@@ -383,8 +383,8 @@ def node_apply_decisions(state: ReconcileState) -> dict[str, Any]:
     linked_matches: list[dict[str, Any]] = []
     confirmed_bank_only_ids: set[str] = set()
     confirmed_ledger_only_ids: set[str] = set()
-    ignored_bank_ids: set[str] = set()
-    ignored_ledger_ids: set[str] = set()
+    deferred_bank_ids: set[str] = set()
+    deferred_ledger_ids: set[str] = set()
     kept_rejected_ids: set[str] = set()
 
     for d in decisions:
@@ -474,14 +474,16 @@ def node_apply_decisions(state: ReconcileState) -> dict[str, Any]:
         elif action == "mark_ledger_only":
             confirmed_ledger_only_ids.add(tx_id)
 
-        elif action == "ignore":
-            # Remove from both indexes
+        elif action == "defer":
+            # Keep in unmatched pool, mark as pending_investigation for next period
             if tx_id in bank_index:
-                ignored_bank_ids.add(tx_id)
-                bank_index.pop(tx_id, None)
+                deferred_bank_ids.add(tx_id)
+                bank_index[tx_id]["deferred"] = True
+                bank_index[tx_id]["reason"] = bank_index[tx_id].get("reason", "") or "存入未匹配池，下期再比对"
             if tx_id in ledger_index:
-                ignored_ledger_ids.add(tx_id)
-                ledger_index.pop(tx_id, None)
+                deferred_ledger_ids.add(tx_id)
+                ledger_index[tx_id]["deferred"] = True
+                ledger_index[tx_id]["reason"] = ledger_index[tx_id].get("reason", "") or "存入未匹配池，下期再比对"
 
         elif action == "reopen_rejected":
             # Move from rejected back to unmatched pool (bank side)
@@ -530,10 +532,10 @@ def node_apply_decisions(state: ReconcileState) -> dict[str, Any]:
 
     logger.info(
         "Decisions applied: matched=%d (manual=%d), unmatched_bank=%d, "
-        "unmatched_ledger=%d, rejected=%d, ignored_bank=%d, ignored_ledger=%d",
+        "unmatched_ledger=%d, rejected=%d, deferred_bank=%d, deferred_ledger=%d",
         len(all_matched), len(linked_matches),
         len(final_unmatched_bank), len(final_unmatched_ledger),
-        len(final_rejected), len(ignored_bank_ids), len(ignored_ledger_ids),
+        len(final_rejected), len(deferred_bank_ids), len(deferred_ledger_ids),
     )
 
     return {
@@ -546,8 +548,8 @@ def node_apply_decisions(state: ReconcileState) -> dict[str, Any]:
         "approved_match_ids": list(matched_index.keys()),
         "confirmed_bank_only_ids": list(confirmed_bank_only_ids),
         "confirmed_ledger_only_ids": list(confirmed_ledger_only_ids),
-        "ignored_bank_ids": list(ignored_bank_ids),
-        "ignored_ledger_ids": list(ignored_ledger_ids),
+        "deferred_bank_ids": list(deferred_bank_ids),
+        "deferred_ledger_ids": list(deferred_ledger_ids),
         "reopened_ids": [],  # populated below if needed
     }
 

@@ -239,8 +239,8 @@ async def run_reconciliation_graph(
             "approved_match": sv.get("approved_match_ids", []),
             "confirmed_bank_only": sv.get("confirmed_bank_only_ids", []),
             "confirmed_ledger_only": sv.get("confirmed_ledger_only_ids", []),
-            "ignored_bank": sv.get("ignored_bank_ids", []),
-            "ignored_ledger": sv.get("ignored_ledger_ids", []),
+            "deferred_bank": sv.get("deferred_bank_ids", []),
+            "deferred_ledger": sv.get("deferred_ledger_ids", []),
             "kept_rejected": sv.get("kept_rejected_ids", []),
         },
     }
@@ -328,8 +328,8 @@ async def submit_review_decisions(
             "approved_match": sv.get("approved_match_ids", []),
             "confirmed_bank_only": sv.get("confirmed_bank_only_ids", []),
             "confirmed_ledger_only": sv.get("confirmed_ledger_only_ids", []),
-            "ignored_bank": sv.get("ignored_bank_ids", []),
-            "ignored_ledger": sv.get("ignored_ledger_ids", []),
+            "deferred_bank": sv.get("deferred_bank_ids", []),
+            "deferred_ledger": sv.get("deferred_ledger_ids", []),
             "kept_rejected": sv.get("kept_rejected_ids", []),
         },
     }
