@@ -232,3 +232,11 @@
 {"timestamp": "2026-06-11 09:39:28", "tool": "Edit", "file": "schemas\\reconcile_schemas.py", "action": "编辑文件", "summary": "替换: `class UnmatchedLedgerItem(BaseModel):...`"}
 {"timestamp": "2026-06-11 09:39:33", "tool": "Edit", "file": "schemas\\reconcile_schemas.py", "action": "编辑文件", "summary": "替换: `# Pass counts...`"}
 {"timestamp": "2026-06-11 09:41:37", "tool": "Bash", "action": "run tests", "command": "cd E:/bank-reconciliation-agent && .venv/Scripts/python -m pytest tests/ --ignore=tests/test_ui.py -x --tb=short 2>&1 | tail -20"}
+{"timestamp": "2026-06-11 09:49:00", "action": "session_stop"}
+{"timestamp": "2026-06-11 09:56:12", "tool": "Write", "file": "tests\\fixtures\\banks\\icbc_202505.csv", "action": "创建/覆写文件"}
+{"timestamp": "2026-06-11 09:56:30", "tool": "Write", "file": "tests\\fixtures\\general_ledger_202505.csv", "action": "创建/覆写文件"}
+{"timestamp": "2026-06-11 09:58:07", "tool": "Bash", "action": "run tests", "command": "cd E:/bank-reconciliation-agent && .venv/Scripts/python -m pytest tests/ --ignore=tests/test_ui.py -x --tb=short 2>&1 | tail -15"}
+{"timestamp": "2026-06-11 09:59:04", "tool": "Bash", "action": "run tests", "command": "cd E:/bank-reconciliation-agent && .venv/Scripts/python -m pytest tests/ --ignore=tests/test_ui.py -x --tb=short 2>&1 | tail -10"}
+{"timestamp": "2026-06-11 09:59:23", "action": "session_stop"}
+{"timestamp": "2026-06-11 10:09:19", "action": "session_stop"}
+{"timestamp": "2026-06-11 10:09:57", "action": "session_stop"}
