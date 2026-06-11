@@ -27,6 +27,7 @@ def load_icbc(path):
             summary = row[2].strip()
             debit_str = (row[3] or "0").strip()
             credit_str = (row[4] or "0").strip()
+            counterparty_account = (row[6] or "").strip()
             counterparty = (row[7] or "").strip()
             # Clean: remove commas, quotes
             debit_str = re.sub(r'[",\s]', "", debit_str)
@@ -41,6 +42,7 @@ def load_icbc(path):
                     transaction_date=date(2025, int(trans_date[4:6]), int(trans_date[6:8])),
                     amount=amount,
                     counterparty=counterparty,
+                    counterparty_account=counterparty_account,
                     summary=summary,
                     serial_no=serial,
                 )
@@ -62,6 +64,7 @@ def load_cmb(path):
             direction = (row[4] or "").strip()
             amount_str = (row[5] or "0").strip()
             counterparty = (row[7] or "").strip()
+            counterparty_account = (row[8] or "").strip()
             amount = Decimal(amount_str)
             if direction == "借":  # 借
                 amount = -amount
@@ -72,6 +75,7 @@ def load_cmb(path):
                     transaction_date=date.fromisoformat(trans_date),
                     amount=amount,
                     counterparty=counterparty,
+                    counterparty_account=counterparty_account,
                     summary=summary,
                     serial_no=serial,
                 )
@@ -92,6 +96,7 @@ def load_boc(path):
             summary = row[3].strip()
             debit_str = (row[4] or "0").strip()
             credit_str = (row[5] or "0").strip()
+            counterparty_account = (row[7] or "").strip()
             counterparty = (row[8] or "").strip()
             debit = Decimal(debit_str) if debit_str else Decimal("0")
             credit = Decimal(credit_str) if credit_str else Decimal("0")
@@ -103,6 +108,7 @@ def load_boc(path):
                     transaction_date=date.fromisoformat(trans_date.replace("/", "-")),
                     amount=amount,
                     counterparty=counterparty,
+                    counterparty_account=counterparty_account,
                     summary=summary,
                     serial_no=serial,
                 )
@@ -112,7 +118,7 @@ def load_boc(path):
 
 def load_gl(path):
     """GL CSV columns: 0=voucher, 1=date, 2=summary, 3=code, 4=name,
-    5=debit, 6=credit, 7=counterparty"""
+    5=debit, 6=credit, 7=counterparty, 8=counterparty_account"""
     txs = []
     with open(path, encoding="utf-8") as f:
         reader = csv.reader(f)
@@ -124,6 +130,7 @@ def load_gl(path):
             debit = Decimal((row[5] or "0").strip())
             credit = Decimal((row[6] or "0").strip())
             counterparty = (row[7] or "").strip()
+            counterparty_account = (row[8] or "").strip() if len(row) > 8 else ""
             txs.append(
                 ReconTransaction(
                     id=f"gl_{i}",
@@ -131,6 +138,7 @@ def load_gl(path):
                     transaction_date=date.fromisoformat(posting_date),
                     amount=credit - debit,
                     counterparty=counterparty,
+                    counterparty_account=counterparty_account,
                     summary=summary,
                     serial_no=voucher,
                     voucher_no=voucher,

@@ -29,6 +29,7 @@ def _parse_bank_csv(bank_name: str) -> list[ReconTransaction]:
             transaction_date=r["transaction_date"],
             amount=r["amount"],
             counterparty=r.get("counterparty"),
+            counterparty_account=r.get("counterparty_account", ""),
             summary=r["summary"],
             serial_no=r.get("serial_no", ""),
         )
@@ -54,6 +55,7 @@ def _parse_ledger_csv() -> list[ReconTransaction]:
                 transaction_date=date.fromisoformat(row["记账日期"]),
                 amount=amount,
                 counterparty=row.get("对方单位", ""),
+                counterparty_account=row.get("对方账号", ""),
                 summary=row["摘要"],
                 serial_no=row["凭证号"],
             ))
