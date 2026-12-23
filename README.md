@@ -1,3 +1,14 @@
+> **English Summary** *(Full Chinese documentation below)*
+>
+> **Bank Reconciliation AI Agent** — Automated bank-to-ledger reconciliation system built with **LangGraph, FastAPI, htmx, PostgreSQL (Supabase), and DeepSeek LLM**.
+>
+> - **3-Pass Matching Cascade:** Pass 1 exact match (amount + date + account) → Pass 2 tolerance match (±0.02, ±3 days) → Pass 3 LLM semantic counterparty matching for company name variants.
+> - **Human-in-the-Loop (HITL):** LangGraph `interrupt/resume` 4-panel review UI (matched / bank-only / ledger-only / duplicate rejected) + carry-forward unmatched pool. LLM suggestions never auto-confirm.
+> - **Production Quality:** PostgreSQL checkpointer state persistence, JSONB raw-row audit trails, and 160 automated `pytest` tests.
+> - *Localization:* Validated on Chinese bank CSVs (ICBC, CMB, BOC); the state machine and matching engine are locale-agnostic and easily adaptable to US/EU formats (CSV/OFX, QuickBooks, Xero, Stripe).
+
+---
+
 # 银行对账 Agent (Bank Reconciliation Agent)
 
 LangGraph + FastAPI + htmx 构建的银行对账自动化系统，展示财务领域工程能力。
